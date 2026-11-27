@@ -26,7 +26,10 @@ object DatabaseModule {
             context,
             LinerNotesDatabase::class.java,
             "linernotes.db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(LinerNotesDatabase.MIGRATION_5_6)
+            .fallbackToDestructiveMigrationOnDowngrade()
+            .build()
     }
 
     @Provides

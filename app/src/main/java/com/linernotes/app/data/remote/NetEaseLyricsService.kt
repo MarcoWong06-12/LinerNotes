@@ -3,6 +3,7 @@ package com.linernotes.app.data.remote
 import com.linernotes.app.core.lyric.LyricAligner
 import com.linernotes.app.core.lyric.LyricSearchCleaner
 import com.linernotes.app.core.network.LinerNotesHttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -374,6 +375,8 @@ object NetEaseLyricsService {
                     return songs
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // 继续回退
         }
@@ -388,6 +391,8 @@ object NetEaseLyricsService {
                     return songs
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // 继续回退
         }
@@ -399,6 +404,8 @@ object NetEaseLyricsService {
             val jsonStr = LinerNotesHttpClient.getAsync(getUrl, HEADERS) ?: return null
             val root = JSONObject(jsonStr)
             root.optJSONObject("result")?.optJSONArray("songs")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         }

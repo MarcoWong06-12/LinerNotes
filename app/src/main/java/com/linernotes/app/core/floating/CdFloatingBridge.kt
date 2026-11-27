@@ -16,6 +16,12 @@ import javax.inject.Singleton
 @Singleton
 class CdFloatingBridge @Inject constructor() {
 
+    private data class TransportCallbacks(
+        val onPrevious: () -> Unit,
+        val onPlayPause: () -> Unit,
+        val onNext: () -> Unit
+    )
+
     private val _trackMetadataFlow = MutableStateFlow(TrackMetadataState())
     val trackMetadataFlow: StateFlow<TrackMetadataState> = _trackMetadataFlow.asStateFlow()
 
@@ -32,13 +38,7 @@ class CdFloatingBridge @Inject constructor() {
     val lyricOffsetMsFlow: StateFlow<Long> = _lyricOffsetMsFlow.asStateFlow()
 
     @Volatile
-    private var onPreviousAction: (() -> Unit)? = null
-
-    @Volatile
-    private var onPlayPauseAction: (() -> Unit)? = null
-
-    @Volatile
-    private var onNextAction: (() -> Unit)? = null
+    private var transportCallbacks: TransportCallbacks? = null
 
     fun updateMetadata(metadata: TrackMetadataState) {
         _trackMetadataFlow.value = metadata
@@ -65,20 +65,32 @@ class CdFloatingBridge @Inject constructor() {
         onPlayPause: () -> Unit,
         onNext: () -> Unit
     ) {
-        onPreviousAction = onPrevious
-        onPlayPauseAction = onPlayPause
-        onNextAction = onNext
+        transportCallbacks = TransportCallbacks(
+            onPrevious = onPrevious,
+            onPlayPause = onPlayPause,
+            onNext = onNext
+        )
     }
 
+    /**
+     * Releases transport callbacks (e.g. from ViewModel.onCleared) to avoid retaining
+     * cleared ViewModel / coroutine scope references inside this singleton bridge.
+     */
+    fun clearTransportCallbacks() {
+        transportCallbacks = null
+    }
+
+    fun hasTransportCallbacks(): Boolean = transportCallbacks != null
+
     fun skipToPrevious() {
-        onPreviousAction?.invoke()
+        transportCallbacks?.onPrevious?.invoke()
     }
 
     fun togglePlayPause() {
-        onPlayPauseAction?.invoke()
+        transportCallbacks?.onPlayPause?.invoke()
     }
 
     fun skipToNext() {
-        onNextAction?.invoke()
+        transportCallbacks?.onNext?.invoke()
     }
 }

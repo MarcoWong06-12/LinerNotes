@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import kotlin.math.roundToInt
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -82,6 +84,7 @@ class FloatingLyricsService : Service() {
     private val overlayLifecycleOwner = OverlayLifecycleOwner()
     private var isScreenInteractive: Boolean = true
     private var isHiddenByForegroundAvoidance: Boolean = false
+    private var isScreenReceiverRegistered: Boolean = false
 
     private fun syncOverlayVisibilityAndLifecycle() {
         val visible = _isRunningFlow.value && isScreenInteractive && !isHiddenByForegroundAvoidance
@@ -114,7 +117,32 @@ class FloatingLyricsService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(floatingPreferences.isLocked))
+        val foregroundStarted = try {
+            val notif = buildNotification(floatingPreferences.isLocked)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notif)
+            }
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+        if (!foregroundStarted) {
+            _isRunningFlow.value = false
+            _isOverlayVisibleFlow.value = false
+            floatingPreferences.isEnabled = false
+            FloatingLyricsTileService.requestSync(this)
+            stopSelf()
+            return
+        }
 
         if (!Settings.canDrawOverlays(this)) {
             _isRunningFlow.value = false
@@ -142,7 +170,9 @@ class FloatingLyricsService : Service() {
             } else {
                 registerReceiver(screenStateReceiver, filter)
             }
+            isScreenReceiverRegistered = true
         } catch (e: Exception) {
+            isScreenReceiverRegistered = false
             e.printStackTrace()
         }
 
@@ -684,9 +714,12 @@ class FloatingLyricsService : Service() {
         _isOverlayVisibleFlow.value = false
         floatingPreferences.isEnabled = false
         FloatingLyricsTileService.requestSync(this)
-        try {
-            unregisterReceiver(screenStateReceiver)
-        } catch (e: Exception) {}
+        if (isScreenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenStateReceiver)
+            } catch (_: Exception) {}
+            isScreenReceiverRegistered = false
+        }
         serviceScope.cancel()
 
         composeView?.let { view ->
@@ -705,12 +738,7 @@ class FloatingLyricsService : Service() {
         windowManager = null
 
         // 彻底清除前台通知，避免某些定制 ROM 残留幽灵常驻条
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFICATION_ID)
     }
 
@@ -753,13 +781,19 @@ class FloatingLyricsService : Service() {
         }
 
         fun onDestroy() {
+            if (lifecycleRegistry.currentState == Lifecycle.State.INITIALIZED) {
+                store.clear()
+                return
+            }
             if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
             }
             if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
             }
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+            if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+                lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+            }
             store.clear()
         }
     }
@@ -804,7 +838,9 @@ class FloatingLyricsService : Service() {
 
         fun stop(context: Context) {
             val intent = Intent(context, FloatingLyricsService::class.java)
-            context.stopService(intent)
+            try {
+                context.stopService(intent)
+            } catch (_: Exception) {}
         }
 
         fun requestOverlayPermission(context: Context) {

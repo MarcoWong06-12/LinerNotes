@@ -3,6 +3,7 @@ package com.linernotes.app.data.remote
 import com.linernotes.app.core.lyric.LyricAligner
 import com.linernotes.app.core.lyric.LyricSearchCleaner
 import com.linernotes.app.core.network.LinerNotesHttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -130,6 +131,8 @@ object QQMusicLyricsService {
                     }
                 }.awaitAll()
             } + list.drop(6)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         }
@@ -228,6 +231,8 @@ object QQMusicLyricsService {
             val searchUrl = "$SEARCH_API?p=1&n=$limit&w=$encodedQuery&format=json"
             val searchJson = LinerNotesHttpClient.getAsync(searchUrl, SEARCH_HEADERS) ?: return null
             JSONObject(searchJson).optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         }
@@ -296,6 +301,8 @@ object QQMusicLyricsService {
 
             // 2. 若所有版本均无双语翻译，则回退到匹配得分最高的版本
             return fetchedResults.maxByOrNull { (cand, _) -> cand.score }?.second
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         }

@@ -72,9 +72,11 @@ class FloatingLyricsTileService : TileService() {
 
     private fun updateTile(isActive: Boolean, label: String) {
         val tile = qsTile ?: return
-        tile.label = label
-        tile.state = if (isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.updateTile()
+        runCatching {
+            tile.label = label
+            tile.state = if (isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            tile.updateTile()
+        }
     }
 
     private fun currentStrings(): com.linernotes.app.core.i18n.AppStrings {

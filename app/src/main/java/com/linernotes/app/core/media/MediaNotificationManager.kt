@@ -19,10 +19,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.linernotes.app.MainActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,11 +41,14 @@ class MediaNotificationManager @Inject constructor(
     }
 
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    @Volatile
     private var cachedCoverUrl: String? = null
+
+    @Volatile
     private var cachedCoverBitmap: Bitmap? = null
 
+    @Volatile
     var commandHandler: PlaybackCommandHandler? = null
 
     val mediaSession: MediaSessionCompat = MediaSessionCompat(context, "LinerNotesMediaSession").apply {
@@ -119,9 +119,33 @@ class MediaNotificationManager @Inject constructor(
         commandHandler?.onPrevious()
     }
 
+    /**
+     * Builds an immediate notification using any in-memory cached cover bitmap so callers can
+     * satisfy Android's 5-second `startForeground` deadline before async cover art loading finishes.
+     */
+    fun buildFastNotification(data: MediaPlaybackNotificationData): Notification {
+        val cachedBitmap = if (
+            !data.coverUrl.isNullOrBlank() &&
+            data.coverUrl == cachedCoverUrl &&
+            cachedCoverBitmap?.isRecycled == false
+        ) {
+            cachedCoverBitmap
+        } else {
+            null
+        }
+        return buildNotificationInternal(data, cachedBitmap)
+    }
+
     suspend fun buildNotification(data: MediaPlaybackNotificationData): Notification {
         // 1. 异步获取软件级 Bitmap 封面（allowHardware=false 防跨进程 IPC 崩溃）
         val coverBitmap = loadCoverBitmap(data.coverUrl)
+        return buildNotificationInternal(data, coverBitmap)
+    }
+
+    private fun buildNotificationInternal(
+        data: MediaPlaybackNotificationData,
+        coverBitmap: Bitmap?
+    ): Notification {
 
         // 2. 更新 MediaSession 状态与元数据（使 Android 11+ 原生波形进度条与画板就绪）
         val playbackStateBuilder = PlaybackStateCompat.Builder()

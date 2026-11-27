@@ -1,6 +1,8 @@
 package com.linernotes.app.data.remote
 
 import com.linernotes.app.core.lyric.LyricAligner
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -224,5 +226,18 @@ class RemoteLyricsServicesTest {
             "[00:07.88] 我发现一张秘密纸条\n[00:11.25] 这种直觉将我淹没",
             extracted
         )
+    }
+
+    @Test
+    fun testUnifiedLyricsService_fetchLyricsPropagatesCancellation() = runBlocking {
+        val job = launch {
+            UnifiedLyricsService.fetchLyrics(
+                trackTitle = "Bohemian Rhapsody",
+                artistName = "Queen"
+            )
+        }
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
     }
 }

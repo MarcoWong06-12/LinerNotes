@@ -41,17 +41,19 @@ fun RotatingCdDisc(
     val rpm = 500f - (currentTrackIndex.toFloat() / maxOf(totalTracks, 1)) * 300f
     val degreesPerMs = (rpm * 360f) / 60000f
 
-    // Track rotation angle manually to allow spring pausing
+    // Track rotation & holographic sheen angle manually so paused state consumes 0 idle animation frames
     var accumulatedAngle by remember { mutableFloatStateOf(0f) }
-    
+    var sweepAngle by remember { mutableFloatStateOf(0f) }
+
     LaunchedEffect(isPlaying, degreesPerMs) {
         if (isPlaying) {
             var lastTime = withFrameMillis { it }
             while (isActive) {
                 val currentTime = withFrameMillis { it }
-                val deltaMs = (currentTime - lastTime).toFloat()
+                val deltaMs = (currentTime - lastTime).toFloat().coerceIn(0f, 100f)
                 lastTime = currentTime
                 accumulatedAngle += deltaMs * degreesPerMs
+                sweepAngle = (sweepAngle + deltaMs * (360f / 3000f)) % 360f
             }
         }
     }
@@ -64,19 +66,6 @@ fun RotatingCdDisc(
             stiffness = Spring.StiffnessLow
         ),
         label = "discRotation"
-    )
-
-    // Using rememberInfiniteTransition for continuous gradient animation 
-    // as per instructions to incorporate it with LinearEasing.
-    val infiniteTransition = rememberInfiniteTransition(label = "sheenTransition")
-    val sweepAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sweepAngle"
     )
 
     val rainbowColors = remember {

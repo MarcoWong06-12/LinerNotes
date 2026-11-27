@@ -34,6 +34,7 @@ import com.linernotes.app.presentation.common.BouncyTonalButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +57,7 @@ fun CdSyncSheet(
 ) {
     val strings = LocalStrings.current
     val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -124,7 +126,7 @@ fun CdSyncSheet(
                 Surface(
                     shape = CircleShape,
                     color = when (connectionState) {
-                        CdConnectionState.CONNECTED -> Color(0xFF1B5E20).copy(alpha = 0.25f)
+                        CdConnectionState.CONNECTED -> Color(0xFF1B5E20).copy(alpha = if (isDark) 0.25f else 0.12f)
                         CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
                         CdConnectionState.FAILED -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
                         CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -135,7 +137,7 @@ fun CdSyncSheet(
                             CdConnectionState.CONNECTED -> Color(0xFF4CAF50).copy(alpha = 0.6f)
                             CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
                             CdConnectionState.FAILED -> MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-                            CdConnectionState.DISCONNECTED -> Color.White.copy(alpha = 0.12f)
+                            CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         }
                     )
                 ) {
@@ -153,7 +155,7 @@ fun CdSyncSheet(
                                         CdConnectionState.CONNECTED -> Color(0xFF4CAF50)
                                         CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary
                                         CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
-                                        CdConnectionState.DISCONNECTED -> Color.Gray
+                                        CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                     }
                                 )
                         )
@@ -167,7 +169,7 @@ fun CdSyncSheet(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = when (connectionState) {
-                                CdConnectionState.CONNECTED -> Color(0xFF81C784)
+                                CdConnectionState.CONNECTED -> if (isDark) Color(0xFF81C784) else Color(0xFF1B5E20)
                                 CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary
                                 CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
                                 CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -183,7 +185,7 @@ fun CdSyncSheet(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -341,7 +343,7 @@ fun CdSyncSheet(
                             border = BorderStroke(
                                 1.dp,
                                 if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                                else Color.White.copy(alpha = 0.05f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {

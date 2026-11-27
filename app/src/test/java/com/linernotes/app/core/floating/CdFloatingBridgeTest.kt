@@ -95,6 +95,27 @@ class CdFloatingBridgeTest {
     }
 
     @Test
+    fun bridge_clearTransportCallbacks_releasesPreviousCallbacks() {
+        val bridge = CdFloatingBridge()
+        var invocations = 0
+
+        bridge.registerTransportCallbacks(
+            onPrevious = { invocations++ },
+            onPlayPause = { invocations++ },
+            onNext = { invocations++ }
+        )
+        assertTrue(bridge.hasTransportCallbacks())
+
+        bridge.clearTransportCallbacks()
+        assertFalse(bridge.hasTransportCallbacks())
+
+        bridge.skipToPrevious()
+        bridge.togglePlayPause()
+        bridge.skipToNext()
+        assertEquals(0, invocations)
+    }
+
+    @Test
     fun classifyMissingTranslationNotice_detectsMissingAndEnglishMismatch() {
         val englishLines = listOf(
             BilingualLyricLine(lineNumber = 1, original = "First verse line here", translation = ""),

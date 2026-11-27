@@ -5,6 +5,7 @@ import com.linernotes.app.core.lyric.LyricSanitizer
 import com.linernotes.app.core.lyric.LyricSearchCleaner
 import com.linernotes.app.core.lyric.LyricWordParser
 import com.linernotes.app.core.preference.AiPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -14,6 +15,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 object UnifiedLyricsService {
 
     private val TIMESTAMP_REGEX = Regex("""\[(?:\d{1,3}:\d{2}(?:\.\d{1,3})?|\d+,\d+)\]""")
+
+    private suspend inline fun <T> awaitOrNullCancellable(crossinline block: suspend () -> T): T? {
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     suspend fun fetchLyrics(
         trackTitle: String,
@@ -71,25 +82,26 @@ object UnifiedLyricsService {
         enableDeCensor: Boolean = true
     ): OnlineLyricsResult? = supervisorScope {
         // 并发检索网易云与 QQ 音乐（具备官方双语翻译的最优源，给予 7000ms 充足检索窗口）
+        // 并发检索网易云与 QQ 音乐（具备官方双语翻译的最优源，给予 7000ms 充足检索窗口）
         val neteaseDeferred = async {
             withTimeoutOrNull(7000L) {
-                NetEaseLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs)
+                awaitOrNullCancellable { NetEaseLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs) }
             }
         }
         val qqDeferred = async {
             withTimeoutOrNull(7000L) {
-                QQMusicLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs)
+                awaitOrNullCancellable { QQMusicLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs) }
             }
         }
         // 并发检索酷狗与 LRCLIB（具备海量时间轴原版歌词的坚实后盾，给予 6500ms 窗口）
         val kugouDeferred = async {
             withTimeoutOrNull(6500L) {
-                KugouLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs)
+                awaitOrNullCancellable { KugouLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs) }
             }
         }
         val lrclibDeferred = async {
             withTimeoutOrNull(6500L) {
-                LrclibLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs)
+                awaitOrNullCancellable { LrclibLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs) }
             }
         }
 
@@ -101,13 +113,13 @@ object UnifiedLyricsService {
         val fastDeadline = System.currentTimeMillis() + 1800L
         while (System.currentTimeMillis() < fastDeadline && isActive) {
             if (neteaseDeferred.isCompleted) {
-                val res = runCatching { neteaseDeferred.await() }.getOrNull()
+                val res = awaitOrNullCancellable { neteaseDeferred.await() }
                 if (res != null && isFastPathQualified(res, targetDurationMs, keywords)) {
                     val lrclib = if (lrclibDeferred.isCompleted) {
-                        runCatching { lrclibDeferred.await() }.getOrNull()
+                        awaitOrNullCancellable { lrclibDeferred.await() }
                     } else {
                         withTimeoutOrNull(250L) {
-                            runCatching { lrclibDeferred.await() }.getOrNull()
+                            awaitOrNullCancellable { lrclibDeferred.await() }
                         }
                     }
                     val calibrated = if (lrclib != null) calibrateWithSpotifyTiming(res, lrclib) else res
@@ -118,13 +130,13 @@ object UnifiedLyricsService {
                 }
             }
             if (qqDeferred.isCompleted) {
-                val res = runCatching { qqDeferred.await() }.getOrNull()
+                val res = awaitOrNullCancellable { qqDeferred.await() }
                 if (res != null && isFastPathQualified(res, targetDurationMs, keywords)) {
                     val lrclib = if (lrclibDeferred.isCompleted) {
-                        runCatching { lrclibDeferred.await() }.getOrNull()
+                        awaitOrNullCancellable { lrclibDeferred.await() }
                     } else {
                         withTimeoutOrNull(250L) {
-                            runCatching { lrclibDeferred.await() }.getOrNull()
+                            awaitOrNullCancellable { lrclibDeferred.await() }
                         }
                     }
                     val calibrated = if (lrclib != null) calibrateWithSpotifyTiming(res, lrclib) else res
@@ -140,10 +152,10 @@ object UnifiedLyricsService {
             delay(50L)
         }
 
-        val neteaseRes = runCatching { neteaseDeferred.await() }.getOrNull()
-        val qqRes = runCatching { qqDeferred.await() }.getOrNull()
-        val kugouRes = runCatching { kugouDeferred.await() }.getOrNull()
-        val lrclibRes = runCatching { lrclibDeferred.await() }.getOrNull()
+        val neteaseRes = awaitOrNullCancellable { neteaseDeferred.await() }
+        val qqRes = awaitOrNullCancellable { qqDeferred.await() }
+        val kugouRes = awaitOrNullCancellable { kugouDeferred.await() }
+        val lrclibRes = awaitOrNullCancellable { lrclibDeferred.await() }
 
         // 收集所有有效候选结果
         val candidates = listOfNotNull(neteaseRes, qqRes, kugouRes, lrclibRes)
@@ -159,7 +171,7 @@ object UnifiedLyricsService {
                     val fLrclib = async { LrclibLyricsService.fetchLyrics(trackTitle, artistName, targetDurationMs) }
 
                     val fbCandidates = listOf(fNetease, fQq, fKugou, fLrclib)
-                    val resolvedFb = fbCandidates.mapNotNull { runCatching { it.await() }.getOrNull() }
+                    val resolvedFb = fbCandidates.mapNotNull { awaitOrNullCancellable { it.await() } }
                     resolvedFb.firstOrNull { it.isBilingual && !it.translatedLyrics.isNullOrBlank() && it.originalLyrics.isNotBlank() }
                         ?: resolvedFb.firstOrNull { it.originalLyrics.isNotBlank() }
                 }
@@ -435,10 +447,10 @@ object UnifiedLyricsService {
         if (query.isBlank()) return@supervisorScope emptyList()
 
         val neteaseDeferred = async {
-            runCatching { NetEaseLyricsService.searchRawCandidates(query, limit = 8) }.getOrDefault(emptyList())
+            awaitOrNullCancellable { NetEaseLyricsService.searchRawCandidates(query, limit = 8) }.orEmpty()
         }
         val qqDeferred = async {
-            runCatching { QQMusicLyricsService.searchRawCandidates(query, limit = 8) }.getOrDefault(emptyList())
+            awaitOrNullCancellable { QQMusicLyricsService.searchRawCandidates(query, limit = 8) }.orEmpty()
         }
 
         val neteaseList = neteaseDeferred.await()

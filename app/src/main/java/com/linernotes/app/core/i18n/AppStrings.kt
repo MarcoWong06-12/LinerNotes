@@ -1717,8 +1717,11 @@ val LocalStrings = staticCompositionLocalOf { ZhHansStrings }
 fun resolveAppStrings(languageCode: String, systemLocale: Locale = Locale.getDefault()): AppStrings {
     val lang = if (languageCode == AppLanguage.SYSTEM.code || languageCode.isBlank()) {
         val langTag = systemLocale.language.lowercase()
+        val script = systemLocale.script
         val scriptOrCountry = systemLocale.country.uppercase()
         when {
+            langTag == "zh" && script.equals("Hant", ignoreCase = true) -> AppLanguage.ZH_TW
+            langTag == "zh" && script.equals("Hans", ignoreCase = true) -> AppLanguage.ZH_CN
             langTag == "zh" && (scriptOrCountry == "TW" || scriptOrCountry == "HK" || scriptOrCountry == "MO") -> AppLanguage.ZH_TW
             langTag == "zh" -> AppLanguage.ZH_CN
             langTag == "ja" -> AppLanguage.JA

@@ -59,7 +59,7 @@ object AiAnnotationCurator {
         for (ch in effectiveText) {
             when {
                 ch in '\u4e00'..'\u9fff' -> hanCount++
-                ch in '\u3040'..'\u30ff' -> kanaCount++
+                ch in '\u3041'..'\u3096' || ch in '\u30a1'..'\u30fa' -> kanaCount++
                 ch in '\uac00'..'\ud7af' -> hangulCount++
                 ch in 'a'..'z' || ch in 'A'..'Z' -> latinCount++
                 ch.isLetter() -> otherLetterCount++
@@ -67,7 +67,9 @@ object AiAnnotationCurator {
         }
         if (hanCount == 0) return false
         if (kanaCount >= 2 && kanaCount * 4 >= hanCount) return false
+        if (kanaCount >= 1 && hanCount <= 8 && kanaCount * 5 >= hanCount) return false
         if (hangulCount >= 2 && hangulCount * 4 >= hanCount) return false
+        if (hangulCount >= 1 && hanCount <= 8 && hangulCount * 5 >= hanCount) return false
 
         val totalLetters = hanCount + kanaCount + hangulCount + latinCount + otherLetterCount
         if (totalLetters == 0) return false

@@ -3,6 +3,7 @@ package com.linernotes.app.data.remote
 import com.linernotes.app.core.lyric.LyricSearchCleaner
 import com.linernotes.app.core.network.LinerNotesHttpClient
 import com.linernotes.app.data.local.entity.TrackEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -41,8 +42,20 @@ object MetadataService {
         val neteaseDeferred = async { searchNetEaseAlbums(trimmed) }
         val itunesDeferred = async { searchItunesAlbums(trimmed) }
 
-        val neteaseList = try { neteaseDeferred.await() } catch (e: Exception) { emptyList() }
-        val itunesList = try { itunesDeferred.await() } catch (e: Exception) { emptyList() }
+        val neteaseList = try {
+            neteaseDeferred.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val itunesList = try {
+            itunesDeferred.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
 
         val combined = mutableListOf<OnlineAlbumInfo>()
         // 若查询包含日文假名或中文，优先展示网易云原生专辑名，两者皆收录
@@ -163,6 +176,8 @@ object MetadataService {
                 if (matchedAlbum != null) {
                     return@withContext matchedAlbum.coverUrl
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // ignore
             }

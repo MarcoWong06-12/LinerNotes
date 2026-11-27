@@ -79,11 +79,14 @@ import com.linernotes.app.core.bluetooth.CdConnectionState
 import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.core.i18n.resolveAppMessage
 import com.linernotes.app.core.playback.MediaSourceApp
+import com.linernotes.app.core.playback.PlaybackClockState
 import com.linernotes.app.core.playback.TrackPlaybackState
 import com.linernotes.app.domain.model.LyricDisplayMode
 import com.linernotes.app.presentation.booklet.components.*
 import com.linernotes.app.presentation.booklet.model.AnnotationLoadState
 import com.linernotes.app.presentation.common.*
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -207,8 +210,8 @@ fun LyricBookletScreen(
         )
     }
 
-    val positionProvider = remember(playbackClockState) {
-        { playbackClockState.value.getEstimatedPositionMs() }
+    val positionProvider = remember(viewModel) {
+        { viewModel.playbackClockFlow.value.getEstimatedPositionMs() }
     }
 
     val isAnySheetOpen = state.isSettingsOpen ||
@@ -626,13 +629,15 @@ fun LyricBookletScreen(
 
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+                                val menuIsDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                                val menuGoldTint = if (menuIsDark) Color(0xFFFFD54F) else Color(0xFFB45309)
                                 DropdownMenuItem(
                                     text = { Text(if (state.isTraditionalMode) "預熱全專典故與翻譯" else "预热全专典故与翻译", style = MaterialTheme.typography.bodyMedium) },
                                     onClick = {
                                         viewModel.setTranslateMenuOpen(false)
                                         viewModel.forcePrewarmAlbum()
                                     },
-                                    leadingIcon = { Icon(Icons.Default.FlashOn, contentDescription = null, tint = Color(0xFFFFD54F)) }
+                                    leadingIcon = { Icon(Icons.Default.FlashOn, contentDescription = null, tint = menuGoldTint) }
                                 )
 
                                 DropdownMenuItem(
@@ -739,6 +744,7 @@ fun LyricBookletScreen(
                         }
                     }
 
+                    val geniusAccent = if (isDark) Color(0xFFFFD54F) else Color(0xFFB45309)
                     AnimatedVisibility(
                         visible = state.isAlbumPrewarming && state.prewarmProgress != null,
                         enter = expandVertically() + fadeIn(),
@@ -748,7 +754,7 @@ fun LyricBookletScreen(
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-                                border = BorderStroke(1.dp, Color(0xFFFFD54F).copy(alpha = 0.40f)),
+                                border = BorderStroke(1.dp, geniusAccent.copy(alpha = 0.40f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -765,7 +771,7 @@ fun LyricBookletScreen(
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(12.dp),
                                             strokeWidth = 2.dp,
-                                            color = Color(0xFFFFD54F)
+                                            color = geniusAccent
                                         )
                                         Text(
                                             text = if (state.isTraditionalMode)
@@ -783,7 +789,7 @@ fun LyricBookletScreen(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFFFD54F)
+                                            color = geniusAccent
                                         )
                                     )
                                 }
@@ -874,7 +880,7 @@ fun LyricBookletScreen(
                                         icon = Icons.Default.MenuBook,
                                         label = annotLabel,
                                         isActive = hasAnnotations || state.isLoadingAnnotations,
-                                        tint = Color(0xFFFFD54F),
+                                        tint = geniusAccent,
                                         onClick = {
                                             if (state.songStory != null) {
                                                 viewModel.openSongStorySheet(true)
@@ -1000,7 +1006,8 @@ fun LyricBookletScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .pointerInput(state.currentTrackIndex, totalTracks, state.expandedAnnotationLineIndex, state.isImmersiveMode) {
+                            .pointerInput(state.currentTrackIndex, totalTracks, isAnySheetOpen) {
+                                if (isAnySheetOpen || totalTracks <= 1) return@pointerInput
                                 var totalDragX = 0f
                                 var startX = 0f
                                 detectHorizontalDragGestures(
@@ -1011,16 +1018,15 @@ fun LyricBookletScreen(
                                     onDragEnd = {
                                         val width = size.width
                                         val edgeThreshold = 48.dp.toPx()
-                                        if (startX <= edgeThreshold && totalDragX > 100f) {
-                                            handleBackAction()
-                                        } else if (startX >= width - edgeThreshold && totalDragX < -100f) {
-                                            handleBackAction()
-                                        } else if (totalDragX > 150f) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.previousTrack()
-                                        } else if (totalDragX < -150f) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            viewModel.nextTrack()
+                                        // 避让系统全面屏边缘返回手势热区，仅在中心内容区触发横向切歌
+                                        if (startX > edgeThreshold && startX < width - edgeThreshold) {
+                                            if (totalDragX > 150f) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                viewModel.previousTrack()
+                                            } else if (totalDragX < -150f) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                viewModel.nextTrack()
+                                            }
                                         }
                                         totalDragX = 0f
                                     },
@@ -1055,7 +1061,9 @@ fun LyricBookletScreen(
                                 onRetryTranslation = { viewModel.retryMissingTranslation() },
                                 onSwitchToChineseTarget = { viewModel.switchToChineseTarget() },
                                 onLineClicked = { line ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (line.startTimeMs != null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                     viewModel.onLyricLineClicked(line)
                                 },
                                 onAnnotationClicked = { annotation ->
@@ -1139,7 +1147,7 @@ fun LyricBookletScreen(
                                 "${strings.cdTrackFallback} ${String.format(java.util.Locale.getDefault(), "%02d", state.currentTrackIndex + 1)}"
                             } else "",
                         translatedTitle = currentTrack?.translatedTitle,
-                        currentPosMs = state.currentPositionMs,
+                        playbackClockFlow = viewModel.playbackClockFlow,
                         durationMs = state.trackDurationMs,
                         isPlaying = state.isCompanionPlaying,
                         hasPrevious = state.currentTrackIndex > 0,
@@ -1485,7 +1493,7 @@ private fun FloatingCompanionCapsule(
     totalTracks: Int,
     trackTitle: String,
     translatedTitle: String?,
-    currentPosMs: Long,
+    playbackClockFlow: StateFlow<PlaybackClockState>,
     durationMs: Long,
     isPlaying: Boolean,
     hasPrevious: Boolean,
@@ -1681,54 +1689,11 @@ private fun FloatingCompanionCapsule(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                var isDragging by remember { mutableStateOf(false) }
-                var dragPositionMs by remember { mutableLongStateOf(0L) }
-
-                val displayPosMs = if (isDragging) dragPositionMs else currentPosMs
-                val maxDuration = durationMs.coerceAtLeast(1L)
-                val sliderPos = (displayPosMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f)
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                ) {
-                    Text(
-                        text = formatTime(displayPosMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.width(38.dp)
-                    )
-                    Slider(
-                        value = sliderPos,
-                        onValueChange = { frac ->
-                            isDragging = true
-                            dragPositionMs = (frac * maxDuration).toLong()
-                        },
-                        onValueChangeFinished = {
-                            onSeek(dragPositionMs)
-                            isDragging = false
-                        },
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(24.dp)
-                            .padding(horizontal = 4.dp)
-                    )
-                    Text(
-                        text = formatTime(durationMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.width(38.dp),
-                        textAlign = TextAlign.End
-                    )
-                }
+                CompanionProgressSlot(
+                    playbackClockFlow = playbackClockFlow,
+                    fallbackDurationMs = durationMs,
+                    onSeek = onSeek
+                )
 
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -1913,6 +1878,83 @@ private fun FloatingCompanionCapsule(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompanionProgressSlot(
+    playbackClockFlow: StateFlow<PlaybackClockState>,
+    fallbackDurationMs: Long,
+    onSeek: (Long) -> Unit
+) {
+    val playbackClock by playbackClockFlow.collectAsStateWithLifecycle()
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPositionMs by remember { mutableLongStateOf(0L) }
+    var livePositionMs by remember { mutableLongStateOf(playbackClock.getEstimatedPositionMs()) }
+
+    LaunchedEffect(
+        playbackClock.trackEpoch,
+        playbackClock.isPlaying,
+        playbackClock.currentPositionMs,
+        playbackClock.lastUpdateTimeMs,
+        playbackClock.playbackSpeed,
+        isDragging
+    ) {
+        livePositionMs = playbackClock.getEstimatedPositionMs()
+        if (playbackClock.isPlaying && !isDragging) {
+            while (isActive) {
+                withFrameMillis {
+                    livePositionMs = playbackClock.getEstimatedPositionMs()
+                }
+            }
+        }
+    }
+
+    val effectiveDurationMs = playbackClock.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
+    val maxDuration = effectiveDurationMs.coerceAtLeast(1L)
+    val displayPosMs = if (isDragging) dragPositionMs else livePositionMs
+    val sliderPos = (displayPosMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+    ) {
+        Text(
+            text = formatTime(displayPosMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.width(38.dp)
+        )
+        Slider(
+            value = sliderPos,
+            onValueChange = { frac ->
+                isDragging = true
+                dragPositionMs = (frac * maxDuration).toLong()
+            },
+            onValueChangeFinished = {
+                onSeek(dragPositionMs)
+                isDragging = false
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .height(24.dp)
+                .padding(horizontal = 4.dp)
+        )
+        Text(
+            text = formatTime(effectiveDurationMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.width(38.dp),
+            textAlign = TextAlign.End
+        )
     }
 }
 

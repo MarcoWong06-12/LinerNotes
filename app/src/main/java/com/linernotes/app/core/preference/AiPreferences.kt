@@ -147,8 +147,11 @@ class AiPreferences @Inject constructor(
 
     private fun isTraditionalSystemLocale(): Boolean {
         val locale = java.util.Locale.getDefault()
+        if (locale.language.lowercase() != "zh") return false
+        if (locale.script.equals("Hant", ignoreCase = true)) return true
+        if (locale.script.equals("Hans", ignoreCase = true)) return false
         val country = locale.country.uppercase()
-        return locale.language.lowercase() == "zh" && (country == "TW" || country == "HK" || country == "MO")
+        return country == "TW" || country == "HK" || country == "MO"
     }
 
     private fun computeDefaultTraditional(lang: String): Boolean {
@@ -207,7 +210,7 @@ class AiPreferences @Inject constructor(
         }
 
     private val _musixmatchTokenFlow = MutableStateFlow(
-        prefs.getString("musixmatch_token", "") ?: ""
+        prefs.getString("musixmatch_token", "")?.trim() ?: ""
     )
     val musixmatchTokenFlow: StateFlow<String> = _musixmatchTokenFlow.asStateFlow()
 
@@ -220,7 +223,7 @@ class AiPreferences @Inject constructor(
         }
 
     private val _discogsTokenFlow = MutableStateFlow(
-        prefs.getString("discogs_token", "") ?: ""
+        prefs.getString("discogs_token", "")?.trim() ?: ""
     )
     val discogsTokenFlow: StateFlow<String> = _discogsTokenFlow.asStateFlow()
 
@@ -233,7 +236,7 @@ class AiPreferences @Inject constructor(
         }
 
     private val _geniusTokenFlow = MutableStateFlow(
-        prefs.getString("genius_token", "") ?: ""
+        prefs.getString("genius_token", "")?.trim() ?: ""
     )
     val geniusTokenFlow: StateFlow<String> = _geniusTokenFlow.asStateFlow()
 

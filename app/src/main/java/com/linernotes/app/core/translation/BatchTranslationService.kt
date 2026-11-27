@@ -17,7 +17,7 @@ import com.linernotes.app.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -34,8 +34,9 @@ class BatchTranslationService : Service() {
     lateinit var batchManager: BatchTranslationManager
 
     private var wakeLock: PowerManager.WakeLock? = null
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var notificationManager: NotificationManager
+    private var hasObservedTranslating = false
 
     companion object {
         const val CHANNEL_ID = "album_translation_channel"
@@ -53,16 +54,26 @@ class BatchTranslationService : Service() {
 
         // 立即展示前台通知，满足 Android 14 启动 5 秒内必须调用 startForeground 的严格要求
         val initialNotification = buildNotification("正在准备翻译专辑...", "", 0, 0)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                initialNotification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, initialNotification)
+        val startedForeground = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    initialNotification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, initialNotification)
+            }
+            true
+        } catch (_: SecurityException) {
+            stopSelf()
+            false
+        } catch (_: IllegalStateException) {
+            stopSelf()
+            false
         }
+        if (!startedForeground) return
 
         acquireWakeLock()
 
@@ -70,6 +81,7 @@ class BatchTranslationService : Service() {
         serviceScope.launch {
             batchManager.state.collectLatest { state ->
                 if (state.isTranslating) {
+                    hasObservedTranslating = true
                     val title = "正在翻译《${state.albumTitle ?: "专辑"}》"
                     val content = if (state.totalTracks > 0) {
                         "[${state.currentTrackIndex}/${state.totalTracks}] ${state.currentTrackTitle ?: ""}"
@@ -77,8 +89,10 @@ class BatchTranslationService : Service() {
                         state.currentTrackTitle ?: "准备中..."
                     }
                     val notification = buildNotification(title, content, state.totalTracks, state.currentTrackIndex)
-                    notificationManager.notify(NOTIFICATION_ID, notification)
-                } else {
+                    try {
+                        notificationManager.notify(NOTIFICATION_ID, notification)
+                    } catch (_: SecurityException) {}
+                } else if (hasObservedTranslating) {
                     stopForegroundAndService()
                 }
             }

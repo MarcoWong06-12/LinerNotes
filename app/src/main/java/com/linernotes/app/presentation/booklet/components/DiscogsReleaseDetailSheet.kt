@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -289,10 +290,11 @@ fun DiscogsReleaseDetailSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (detail.rating != null) {
+                                    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                                     Text(
                                         text = "★ ${String.format(java.util.Locale.US, "%.1f", detail.rating)}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color(0xFFFFB800)
+                                        color = if (isDark) Color(0xFFFFD54F) else Color(0xFFB45309)
                                     )
                                 }
                                 if (detail.haveCount != null) {

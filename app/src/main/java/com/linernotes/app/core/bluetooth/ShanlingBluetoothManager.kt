@@ -59,8 +59,18 @@ class ShanlingBluetoothManager @Inject constructor(
         manager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
     }
 
+    private val connectionLock = Any()
+
+    @Volatile
     private var currentSocket: BluetoothSocket? = null
+
+    @Volatile
+    private var connectingSocket: BluetoothSocket? = null
+
+    @Volatile
     private var inStream: InputStream? = null
+
+    @Volatile
     private var outStream: OutputStream? = null
 
     private val scope = CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
@@ -104,103 +114,144 @@ class ShanlingBluetoothManager @Inject constructor(
     }
 
     fun connectToDevice(targetDevice: BluetoothDevice? = null) {
-        if (_cdState.value.connectionState == CdConnectionState.CONNECTING ||
-            _cdState.value.connectionState == CdConnectionState.CONNECTED
-        ) {
-            return
-        }
-
-        connectJob?.cancel()
-        connectJob = scope.launch {
+        synchronized(connectionLock) {
+            if (_cdState.value.connectionState == CdConnectionState.CONNECTING ||
+                _cdState.value.connectionState == CdConnectionState.CONNECTED
+            ) {
+                return
+            }
             _cdState.update { it.copy(connectionState = CdConnectionState.CONNECTING, errorMessage = null) }
-
-            val device = targetDevice ?: getPairedShanlingDevices().firstOrNull() ?: run {
-                _cdState.update {
-                    it.copy(
-                        connectionState = CdConnectionState.FAILED,
-                        errorMessage = "未找到已配对的山灵 CD 机，请先在手机系统设置中配对"
-                    )
-                }
-                return@launch
-            }
-
-            val deviceName = try { device.name ?: "Shanling CD" } catch (e: Exception) { "Shanling CD" }
-            _cdState.update { it.copy(deviceName = deviceName) }
-
-            var socket: BluetoothSocket? = null
-
-            // Try Secure UUID -> Insecure UUID -> Standard SPP
-            val connectionUuids = listOf(
-                ShanlingSyncLinkProtocol.UUID_SECURE,
-                ShanlingSyncLinkProtocol.UUID_INSECURE,
-                ShanlingSyncLinkProtocol.UUID_SPP
-            )
-
-            for (uuid in connectionUuids) {
-                if (!isActive) {
-                    try { socket?.close() } catch (_: Exception) {}
-                    return@launch
-                }
+            connectJob?.cancel()
+            connectJob = scope.launch {
                 try {
-                    Log.d(tag, "Attempting RFCOMM connection to $deviceName with UUID $uuid")
-                    socket = device.createRfcommSocketToServiceRecord(uuid)
-                    socket.connect()
-                    if (socket.isConnected) {
-                        Log.i(tag, "Successfully connected to $deviceName via $uuid")
-                        break
+                    val device = targetDevice ?: getPairedShanlingDevices().firstOrNull() ?: run {
+                        _cdState.update {
+                            it.copy(
+                                connectionState = CdConnectionState.FAILED,
+                                errorMessage = "未找到已配对的山灵 CD 机，请先在手机系统设置中配对"
+                            )
+                        }
+                        return@launch
                     }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    try { socket?.close() } catch (_: Exception) {}
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(tag, "Failed connecting with UUID $uuid: ${e.message}")
-                    try { socket?.close() } catch (_: Exception) {}
-                    socket = null
-                }
-            }
 
-            if (!isActive) {
-                try { socket?.close() } catch (_: Exception) {}
-                return@launch
-            }
+                    val deviceName = try { device.name ?: "Shanling CD" } catch (e: Exception) { "Shanling CD" }
+                    _cdState.update { it.copy(deviceName = deviceName) }
 
-            if (socket == null || !socket.isConnected) {
-                _cdState.update {
-                    it.copy(
-                        connectionState = CdConnectionState.FAILED,
-                        errorMessage = "连接 $deviceName 失败，请确认 CD 机已开启并处于蓝牙连接范围"
+                    var socket: BluetoothSocket? = null
+                    var permissionDenied = false
+
+                    // Try Secure UUID -> Insecure UUID -> Standard SPP
+                    val connectionUuids = listOf(
+                        ShanlingSyncLinkProtocol.UUID_SECURE,
+                        ShanlingSyncLinkProtocol.UUID_INSECURE,
+                        ShanlingSyncLinkProtocol.UUID_SPP
                     )
+
+                    for (uuid in connectionUuids) {
+                        if (!isActive) {
+                            closeQuietly(socket)
+                            return@launch
+                        }
+                        try {
+                            Log.d(tag, "Attempting RFCOMM connection to $deviceName with UUID $uuid")
+                            val candidate = device.createRfcommSocketToServiceRecord(uuid)
+                            connectingSocket = candidate
+                            candidate.connect()
+                            if (candidate.isConnected) {
+                                Log.i(tag, "Successfully connected to $deviceName via $uuid")
+                                socket = candidate
+                                break
+                            } else {
+                                closeQuietly(candidate)
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            closeQuietly(connectingSocket)
+                            connectingSocket = null
+                            throw e
+                        } catch (e: SecurityException) {
+                            Log.w(tag, "Bluetooth permission denied while connecting: ${e.message}")
+                            closeQuietly(connectingSocket)
+                            connectingSocket = null
+                            permissionDenied = true
+                            break
+                        } catch (e: Exception) {
+                            Log.w(tag, "Failed connecting with UUID $uuid: ${e.message}")
+                            closeQuietly(connectingSocket)
+                            connectingSocket = null
+                        }
+                    }
+
+                    connectingSocket = null
+
+                    if (permissionDenied) {
+                        _cdState.update {
+                            it.copy(
+                                connectionState = CdConnectionState.FAILED,
+                                errorMessage = "缺少蓝牙连接权限，请授予权限后重试"
+                            )
+                        }
+                        return@launch
+                    }
+
+                    if (!isActive) {
+                        closeQuietly(socket)
+                        return@launch
+                    }
+
+                    if (socket == null || !socket.isConnected) {
+                        _cdState.update {
+                            it.copy(
+                                connectionState = CdConnectionState.FAILED,
+                                errorMessage = "连接 $deviceName 失败，请确认 CD 机已开启并处于蓝牙连接范围"
+                            )
+                        }
+                        return@launch
+                    }
+
+                    val attached = synchronized(connectionLock) {
+                        if (!isActive) {
+                            false
+                        } else {
+                            currentSocket = socket
+                            inStream = socket.inputStream
+                            outStream = socket.outputStream
+                            true
+                        }
+                    }
+                    if (!attached) {
+                        closeQuietly(socket)
+                        return@launch
+                    }
+
+                    _cdState.update {
+                        it.copy(
+                            connectionState = CdConnectionState.CONNECTED,
+                            errorMessage = null
+                        )
+                    }
+
+                    // 1. Handshake: SL_LOGIN_REQ
+                    sendFrame(ShanlingSyncLinkProtocol.SL_LOGIN_REQ)
+                    delay(100L)
+
+                    // 2. Subscribe to timeline: SL_ENABLE_PLAYTIME_NOTIFY_REQ
+                    sendFrame(ShanlingSyncLinkProtocol.SL_ENABLE_PLAYTIME_NOTIFY_REQ)
+                    delay(100L)
+
+                    // 3. Request initial play status: SL_GET_PLAY_STATUS_REQ
+                    sendFrame(ShanlingSyncLinkProtocol.SL_GET_PLAY_STATUS_REQ)
+
+                    // Start heartbeat loop
+                    startHeartbeat()
+
+                    // Run receive loop
+                    runReceiveLoop()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    closeQuietly(connectingSocket)
+                    connectingSocket = null
+                    throw e
                 }
-                return@launch
             }
-
-            currentSocket = socket
-            inStream = socket.inputStream
-            outStream = socket.outputStream
-
-            _cdState.update {
-                it.copy(
-                    connectionState = CdConnectionState.CONNECTED,
-                    errorMessage = null
-                )
-            }
-
-            // 1. Handshake: SL_LOGIN_REQ
-            sendFrame(ShanlingSyncLinkProtocol.SL_LOGIN_REQ)
-            delay(100L)
-
-            // 2. Subscribe to timeline: SL_ENABLE_PLAYTIME_NOTIFY_REQ
-            sendFrame(ShanlingSyncLinkProtocol.SL_ENABLE_PLAYTIME_NOTIFY_REQ)
-            delay(100L)
-
-            // 3. Request initial play status: SL_GET_PLAY_STATUS_REQ
-            sendFrame(ShanlingSyncLinkProtocol.SL_GET_PLAY_STATUS_REQ)
-
-            // Start heartbeat loop
-            startHeartbeat()
-
-            // Run receive loop
-            runReceiveLoop()
         }
     }
 
@@ -248,6 +299,8 @@ class ShanlingBluetoothManager @Inject constructor(
 
                 handleIncomingFrame(commandId, payload)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(tag, "Connection lost in receive loop: ${e.message}")
         } finally {
@@ -313,6 +366,8 @@ class ShanlingBluetoothManager @Inject constructor(
                     )
                     outStream?.write(frame)
                     outStream?.flush()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.w(tag, "Failed sending command $commandId: ${e.message}")
                 }
@@ -463,22 +518,30 @@ class ShanlingBluetoothManager @Inject constructor(
         }
     }
 
-    fun disconnect() {
-        connectJob?.cancel()
-        connectJob = null
-        heartbeatJob?.cancel()
-        heartbeatJob = null
-        trackSwitchJob?.cancel()
-        trackSwitchJob = null
-        isTrackSwitching = false
+    private fun closeQuietly(socket: BluetoothSocket?) {
         try {
-            inStream?.close()
-            outStream?.close()
-            currentSocket?.close()
+            socket?.close()
         } catch (_: Exception) {}
-        currentSocket = null
-        inStream = null
-        outStream = null
+    }
+
+    fun disconnect() {
+        synchronized(connectionLock) {
+            connectJob?.cancel()
+            connectJob = null
+            heartbeatJob?.cancel()
+            heartbeatJob = null
+            trackSwitchJob?.cancel()
+            trackSwitchJob = null
+            isTrackSwitching = false
+            closeQuietly(connectingSocket)
+            connectingSocket = null
+            try { inStream?.close() } catch (_: Exception) {}
+            try { outStream?.close() } catch (_: Exception) {}
+            closeQuietly(currentSocket)
+            currentSocket = null
+            inStream = null
+            outStream = null
+        }
 
         _cdState.update {
             it.copy(

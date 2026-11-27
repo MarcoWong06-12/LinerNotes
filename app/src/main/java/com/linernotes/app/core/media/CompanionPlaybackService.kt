@@ -1,5 +1,6 @@
 package com.linernotes.app.core.media
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -7,9 +8,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.ServiceCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -79,11 +82,34 @@ class CompanionPlaybackService : Service() {
     lateinit var mediaNotificationManager: MediaNotificationManager
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var updateJob: Job? = null
     private val notificationManager by lazy {
         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun startForegroundSafely(notification: Notification): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    MediaNotificationManager.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(MediaNotificationManager.NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (_: SecurityException) {
+            stopSelf()
+            false
+        } catch (_: IllegalStateException) {
+            stopSelf()
+            false
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: return START_NOT_STICKY
@@ -99,13 +125,9 @@ class CompanionPlaybackService : Service() {
                 mediaNotificationManager.dispatchPrevious()
             }
             ACTION_STOP -> {
+                updateJob?.cancel()
                 mediaNotificationManager.clear()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(true)
-                }
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
             ACTION_UPDATE -> {
@@ -123,26 +145,25 @@ class CompanionPlaybackService : Service() {
                     hasNext = intent.getBooleanExtra(EXTRA_HAS_NEXT, false)
                 )
 
-                serviceScope.launch {
+                if (data.isPlaying) {
+                    // Satisfy startForeground immediately before async cover-art I/O
+                    if (!startForegroundSafely(mediaNotificationManager.buildFastNotification(data))) {
+                        return START_NOT_STICKY
+                    }
+                }
+
+                updateJob?.cancel()
+                updateJob = serviceScope.launch {
                     val notification = mediaNotificationManager.buildNotification(data)
                     if (data.isPlaying) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            startForeground(
-                                MediaNotificationManager.NOTIFICATION_ID,
-                                notification,
-                                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                            )
-                        } else {
-                            startForeground(MediaNotificationManager.NOTIFICATION_ID, notification)
-                        }
+                        try {
+                            notificationManager.notify(MediaNotificationManager.NOTIFICATION_ID, notification)
+                        } catch (_: SecurityException) {}
                     } else {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                            stopForeground(STOP_FOREGROUND_DETACH)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            stopForeground(false)
-                        }
-                        notificationManager.notify(MediaNotificationManager.NOTIFICATION_ID, notification)
+                        ServiceCompat.stopForeground(this@CompanionPlaybackService, ServiceCompat.STOP_FOREGROUND_DETACH)
+                        try {
+                            notificationManager.notify(MediaNotificationManager.NOTIFICATION_ID, notification)
+                        } catch (_: SecurityException) {}
                     }
                 }
             }
@@ -152,7 +173,8 @@ class CompanionPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        updateJob?.cancel()
         serviceScope.cancel()
+        super.onDestroy()
     }
 }
