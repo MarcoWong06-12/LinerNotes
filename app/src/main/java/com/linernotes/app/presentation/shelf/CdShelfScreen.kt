@@ -1,5 +1,8 @@
 package com.linernotes.app.presentation.shelf
 
+import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -9,8 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,18 +30,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.app.Activity
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.linernotes.app.presentation.booklet.components.LinerNotesSettingsSheet
 import com.linernotes.app.presentation.common.BouncyIconButton
-import com.linernotes.app.presentation.common.SettingsDialog
+import com.linernotes.app.presentation.common.LockWindowRefreshRateEffect
 import com.linernotes.app.presentation.shelf.components.AddCdBottomSheet
 import com.linernotes.app.presentation.shelf.components.CdCard
 import com.linernotes.app.presentation.shelf.components.EmptyShelfState
@@ -51,7 +53,9 @@ fun CdShelfScreen(
     onNavigateToBooklet: (albumId: String) -> Unit,
     viewModel: CdShelfViewModel = hiltViewModel()
 ) {
-    val state by viewModel.uiState.collectAsState()
+    LockWindowRefreshRateEffect()
+
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = com.linernotes.app.core.i18n.LocalStrings.current
     val context = LocalContext.current
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
@@ -338,12 +342,56 @@ fun CdShelfScreen(
     }
 
     if (state.isSettingsOpen) {
-        SettingsDialog(
-            aiPreferences = viewModel.aiPreferences,
-            onDismiss = { viewModel.setSettingsOpen(false) },
-            onSaved = {
-                viewModel.setSettingsOpen(false)
-            }
+        val themeMode by viewModel.aiPreferences.themeModeFlow.collectAsStateWithLifecycle()
+        val isAmoledMode by viewModel.aiPreferences.isAmoledModeFlow.collectAsStateWithLifecycle()
+        val appLanguage by viewModel.aiPreferences.appLanguageFlow.collectAsStateWithLifecycle()
+        val targetLanguage by viewModel.aiPreferences.targetLanguageFlow.collectAsStateWithLifecycle()
+        val lyricsSource by viewModel.aiPreferences.lyricsSourceFlow.collectAsStateWithLifecycle()
+        val geniusToken by viewModel.aiPreferences.geniusTokenFlow.collectAsStateWithLifecycle()
+        val discogsToken by viewModel.aiPreferences.discogsTokenFlow.collectAsStateWithLifecycle()
+        val musixmatchToken by viewModel.aiPreferences.musixmatchTokenFlow.collectAsStateWithLifecycle()
+        val lyricAlignment by viewModel.aiPreferences.lyricAlignmentFlow.collectAsStateWithLifecycle()
+        val lyricTextSize by viewModel.aiPreferences.lyricTextSizeFlow.collectAsStateWithLifecycle()
+        val isDynamicAuroraEnabled by viewModel.aiPreferences.isDynamicAuroraEnabledFlow.collectAsStateWithLifecycle()
+        val isWordByWordEnabled by viewModel.aiPreferences.isWordByWordEnabledFlow.collectAsStateWithLifecycle()
+        val isDeCensorEnabled by viewModel.aiPreferences.isDeCensorEnabledFlow.collectAsStateWithLifecycle()
+        val isTraditionalChinese by viewModel.aiPreferences.isTraditionalChineseFlow.collectAsStateWithLifecycle()
+        val globalOffsetMs by viewModel.globalOffsetMsFlow.collectAsStateWithLifecycle()
+
+        LinerNotesSettingsSheet(
+            isTrackContext = false,
+            isTraditionalChinese = isTraditionalChinese,
+            themeMode = themeMode,
+            appLanguage = appLanguage,
+            targetLanguage = targetLanguage,
+            lyricsSource = lyricsSource,
+            geniusToken = geniusToken,
+            discogsToken = discogsToken,
+            musixmatchToken = musixmatchToken,
+            isAmoledMode = isAmoledMode,
+            lyricAlignment = lyricAlignment,
+            lyricTextSize = lyricTextSize,
+            isDynamicAuroraEnabled = isDynamicAuroraEnabled,
+            isWordByWordEnabled = isWordByWordEnabled,
+            isDeCensorEnabled = isDeCensorEnabled,
+            globalOffsetMs = globalOffsetMs,
+            onAdjustGlobalOffset = viewModel::adjustGlobalOffset,
+            onResetGlobalOffset = viewModel::resetGlobalOffset,
+            onToggleTraditionalChinese = viewModel::toggleTraditionalChinese,
+            onSetThemeMode = viewModel::setThemeMode,
+            onSetAppLanguage = viewModel::setAppLanguage,
+            onSetTargetLanguage = viewModel::setTargetLanguage,
+            onSetLyricsSource = viewModel::setLyricsSource,
+            onSetGeniusToken = viewModel::setGeniusToken,
+            onSetDiscogsToken = viewModel::setDiscogsToken,
+            onSetMusixmatchToken = viewModel::setMusixmatchToken,
+            onSetAmoledMode = viewModel::setAmoledMode,
+            onSetLyricAlignment = viewModel::setLyricAlignment,
+            onSetLyricTextSize = viewModel::setLyricTextSize,
+            onSetDynamicAuroraEnabled = viewModel::setDynamicAuroraEnabled,
+            onSetWordByWordEnabled = viewModel::setWordByWordEnabled,
+            onToggleDeCensor = viewModel::toggleDeCensor,
+            onDismiss = { viewModel.setSettingsOpen(false) }
         )
     }
 }

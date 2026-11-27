@@ -29,31 +29,49 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build Debug & Release APKs
         run: |
-          gradle :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug --stacktrace > build.log 2>&1 || {
-            grep -E "e: " build.log | head -n 30 | while IFS= read -r line; do
+          gradle :app:assembleDebug :app:assembleRelease --stacktrace > build.log 2>&1 || {
+            grep -E "^e: " build.log | head -n 30 | while IFS= read -r line; do
               clean=$(echo "$line" | tr -d '\r')
               [ -n "$clean" ] && echo "::error title=KotlinError::$clean"
             done
-            grep -E "(FAILED|AssertionError|expected:|<Click to see difference>)" build.log | head -n 30 | while IFS= read -r line; do
-              clean=$(echo "$line" | tr -d '\r')
-              [ -n "$clean" ] && echo "::error title=TestFailure::$clean"
-            done
-            grep -E "(What went wrong:|Caused by:)" build.log | head -n 10 | while IFS= read -r line; do
+            grep -E "(What went wrong:|Caused by:|WARNING:|Missing class)" build.log | head -n 20 | while IFS= read -r line; do
               clean=$(echo "$line" | tr -d '\r')
               [ -n "$clean" ] && echo "::error title=GradleFailure::$clean"
             done
             exit 1
           }
 
-      - name: Upload APK to Artifacts
+      - name: Run All Unit Tests
+        run: |
+          gradle :app:testDebugUnitTest --continue --stacktrace >> build.log 2>&1 || {
+            grep -E "FAILED$" build.log | head -n 40 | while IFS= read -r line; do
+              clean=$(echo "$line" | tr -d '\r')
+              [ -n "$clean" ] && echo "::error title=FailedTest::$clean"
+            done
+            grep -n -B 1 -A 2 -E "<(failure|error)" app/build/test-results/testDebugUnitTest/TEST-*.xml 2>/dev/null | head -n 60 | while IFS= read -r line; do
+              clean=$(echo "$line" | tr -d '\r')
+              [ -n "$clean" ] && echo "::error title=UnitTest::$clean"
+            done
+            exit 1
+          }
+
+      - name: Upload Debug APK to Artifacts
         uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: LinerNotes-v1.0.0-APK
-          path: app/build/outputs/apk/**/*.apk
-          retention-days: 14
+          name: LinerNotes-Debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 7
+
+      - name: Upload Release APK to Artifacts
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: LinerNotes-Release-APK
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 7
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -74,4 +92,3 @@ jobs:
           path: |
             build.log
             app/build/reports/tests/
-

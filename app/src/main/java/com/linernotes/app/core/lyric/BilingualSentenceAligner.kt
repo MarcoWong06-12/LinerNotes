@@ -23,6 +23,8 @@ object BilingualSentenceAligner {
         "e.g.", "i.e.", "St.", "Jr.", "Sr.", "No.", "Vol.", "approx."
     )
 
+    private val CHINESE_CHAR_REGEX = Regex("""[\u4e00-\u9fa5]""")
+
     /**
      * 将原文与译文进行段落和句子级的精细对齐。
      * 若未提供译文或原文已为中文，则返回单语言单元。
@@ -59,9 +61,52 @@ object BilingualSentenceAligner {
             }
         }
 
-        // 4. 兜底策略：按段落索引配对
+        // 4. 容错策略：若译文被切分为多行或单长段，合并整篇按句子拆分后按比例均匀配对
+        val allTransSentences = splitZhSentences(translation)
+        if (allTransSentences.isNotEmpty() && transParas.size < origParas.size) {
+            // 将全部译文句子根据原文各段的句子数比例进行平滑分配，绝不留白或使后半段缺失
+            val origSentencesPerPara = origParas.map { splitEnSentences(it) }
+            val totalOrigSentences = origSentencesPerPara.sumOf { it.size }.coerceAtLeast(1)
+            var zhSentIdx = 0
+            val result = mutableListOf<AlignedBilingualParagraph>()
+
+            for ((pIdx, oSentList) in origSentencesPerPara.withIndex()) {
+                val isLastPara = (pIdx == origSentencesPerPara.lastIndex)
+                val remainingParasAfterThis = origSentencesPerPara.lastIndex - pIdx
+                val remainingSentences = (allTransSentences.size - zhSentIdx).coerceAtLeast(0)
+                val needZhCount = if (isLastPara) {
+                    remainingSentences
+                } else {
+                    val proportional = ((oSentList.size.toFloat() / totalOrigSentences) * allTransSentences.size).toInt().coerceAtLeast(1)
+                    val maxAllowed = (remainingSentences - remainingParasAfterThis).coerceAtLeast(if (remainingSentences > 0) 1 else 0)
+                    proportional.coerceAtMost(maxAllowed)
+                }
+                val allocatedZh = mutableListOf<String>()
+                repeat(needZhCount) {
+                    if (zhSentIdx < allTransSentences.size) {
+                        allocatedZh.add(allTransSentences[zhSentIdx++])
+                    }
+                }
+                // 保障最后一段收容全部剩余译文，杜绝末尾丢句
+                if (isLastPara && zhSentIdx < allTransSentences.size) {
+                    while (zhSentIdx < allTransSentences.size) {
+                        allocatedZh.add(allTransSentences[zhSentIdx++])
+                    }
+                }
+                val oParaText = oSentList.joinToString(" ")
+                val tParaText = allocatedZh.joinToString(" ")
+                result.add(alignSingleParagraph(oParaText, tParaText))
+            }
+            return result
+        }
+
+        // 5. 最终保底：按段落索引配对（若译文段落多于原文，末尾段落完整拼接所有剩余译文）
         return origParas.mapIndexed { idx, oPara ->
-            val tPara = transParas.getOrNull(idx) ?: ""
+            val tPara = if (idx == origParas.lastIndex && transParas.size > origParas.size) {
+                transParas.subList(idx, transParas.size).joinToString("\n\n")
+            } else {
+                transParas.getOrNull(idx) ?: ""
+            }
             alignSingleParagraph(oPara, tPara)
         }
     }
@@ -73,7 +118,7 @@ object BilingualSentenceAligner {
         val origClean = originalPara.trim()
         val transClean = translationPara.trim()
 
-        if (transClean.isBlank()) {
+        if (transClean.isBlank() || !transClean.any { it.isLetterOrDigit() }) {
             return AlignedBilingualParagraph(listOf(AlignedSentenceUnit(chinese = "", original = origClean)))
         }
 
@@ -100,13 +145,13 @@ object BilingualSentenceAligner {
      * 按段落（空行 \n\s*\n）拆分文本
      */
     fun splitParagraphs(text: String): List<String> {
-        return text.split(Regex("""\n\s*\n"""))
+        return text.split(Regex("""(?:\r?\n\s*){2,}"""))
             .map { it.trim() }
             .filter { it.isNotBlank() }
     }
 
     /**
-     * 英文句子拆分器（保护常见缩写 Dr./Mr. 以及带引号的句子）
+     * 英文句子拆分器（保护常见缩写 Dr./Mr. 以及带引号的句子，严格要求词首边界防止误伤 first./artist./albums./piano.）
      */
     fun splitEnSentences(text: String): List<String> {
         val trimmed = text.trim()
@@ -114,11 +159,13 @@ object BilingualSentenceAligner {
 
         var protectedText = trimmed
         val placeholderMap = mutableMapOf<String, String>()
-        for ((idx, abb) in ABBREVIATIONS.withIndex()) {
-            if (protectedText.contains(abb, ignoreCase = true)) {
-                val placeholder = "__ABBR_${idx}__"
-                placeholderMap[placeholder] = abb
-                protectedText = protectedText.replace(Regex(Regex.escape(abb), RegexOption.IGNORE_CASE), placeholder)
+        var tokenSeq = 0
+        for (abb in ABBREVIATIONS) {
+            val regex = Regex("""(?<=^|[\s("“‘'])${Regex.escape(abb)}""", RegexOption.IGNORE_CASE)
+            protectedText = regex.replace(protectedText) { matchResult ->
+                val placeholder = "__ABBR_${tokenSeq++}__"
+                placeholderMap[placeholder] = matchResult.value
+                placeholder
             }
         }
 
@@ -136,13 +183,20 @@ object BilingualSentenceAligner {
     }
 
     /**
-     * 中文句子拆分器（按句号、感叹号、问号拆分并保留标点）
+     * 译文句子拆分器（中文按句号、感叹号、问号拆分并保留标点；非CJK语种按换行及西文句末标点拆分）
      */
     fun splitZhSentences(text: String): List<String> {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return emptyList()
 
-        val pattern = Regex("""(?<=[。！？\n])\s*""")
-        return trimmed.split(pattern).map { it.trim() }.filter { it.isNotBlank() }
+        return if (Regex("""[。！？]""").containsMatchIn(trimmed)) {
+            val pattern = Regex("""(?<=[。！？\n])\s*""")
+            trimmed.split(pattern).map { it.trim() }.filter { it.isNotBlank() }
+        } else {
+            trimmed.lines()
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .flatMap { splitEnSentences(it) }
+        }
     }
 }

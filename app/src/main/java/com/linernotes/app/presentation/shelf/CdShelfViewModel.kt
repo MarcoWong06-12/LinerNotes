@@ -3,16 +3,21 @@ package com.linernotes.app.presentation.shelf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.linernotes.app.core.preference.AiPreferences
+import com.linernotes.app.core.preference.FloatingLyricsPreferences
+import com.linernotes.app.core.translation.BatchTranslationManager
 import com.linernotes.app.data.local.entity.AlbumEntity
 import com.linernotes.app.data.local.entity.TrackEntity
 import com.linernotes.app.data.repository.AnnotationRepository
 import com.linernotes.app.domain.repository.AlbumRepository
-import com.linernotes.app.core.translation.BatchTranslationManager
 import com.linernotes.app.presentation.shelf.model.ShelfUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -21,6 +26,7 @@ import javax.inject.Inject
 class CdShelfViewModel @Inject constructor(
     private val repository: AlbumRepository,
     val aiPreferences: AiPreferences,
+    private val floatingPreferences: FloatingLyricsPreferences,
     private val annotationRepository: AnnotationRepository,
     private val batchTranslationManager: BatchTranslationManager
 ) : ViewModel() {
@@ -29,6 +35,8 @@ class CdShelfViewModel @Inject constructor(
     private val _isSearchActive = MutableStateFlow(false)
     private val _isAddSheetOpen = MutableStateFlow(false)
     private val _isSettingsOpen = MutableStateFlow(false)
+
+    val globalOffsetMsFlow: StateFlow<Long> = floatingPreferences.globalOffsetMsFlow
 
     val uiState: StateFlow<ShelfUiState> = combine(
         _searchQuery.flatMapLatest { query ->
@@ -65,6 +73,70 @@ class CdShelfViewModel @Inject constructor(
 
     fun setSettingsOpen(open: Boolean) {
         _isSettingsOpen.value = open
+    }
+
+    fun setThemeMode(code: String) {
+        aiPreferences.themeMode = code
+    }
+
+    fun setAmoledMode(enabled: Boolean) {
+        aiPreferences.isAmoledMode = enabled
+    }
+
+    fun setAppLanguage(code: String) {
+        aiPreferences.appLanguage = code
+    }
+
+    fun setTargetLanguage(code: String) {
+        aiPreferences.targetLanguage = code
+    }
+
+    fun setLyricsSource(code: String) {
+        aiPreferences.lyricsSource = code
+    }
+
+    fun setGeniusToken(token: String) {
+        aiPreferences.geniusToken = token.trim()
+    }
+
+    fun setDiscogsToken(token: String) {
+        aiPreferences.discogsToken = token.trim()
+    }
+
+    fun setMusixmatchToken(token: String) {
+        aiPreferences.musixmatchToken = token.trim()
+    }
+
+    fun setLyricAlignment(alignment: Int) {
+        aiPreferences.lyricAlignment = alignment
+    }
+
+    fun setLyricTextSize(size: Int) {
+        aiPreferences.lyricTextSize = size
+    }
+
+    fun setDynamicAuroraEnabled(enabled: Boolean) {
+        aiPreferences.isDynamicAuroraEnabled = enabled
+    }
+
+    fun setWordByWordEnabled(enabled: Boolean) {
+        aiPreferences.isWordByWordEnabled = enabled
+    }
+
+    fun toggleDeCensor() {
+        aiPreferences.isDeCensorEnabled = !aiPreferences.isDeCensorEnabled
+    }
+
+    fun toggleTraditionalChinese() {
+        aiPreferences.isTraditionalChinese = !aiPreferences.isTraditionalChinese
+    }
+
+    fun adjustGlobalOffset(deltaMs: Long) {
+        floatingPreferences.globalOffsetMs += deltaMs
+    }
+
+    fun resetGlobalOffset() {
+        floatingPreferences.globalOffsetMs = 0L
     }
 
     fun saveNewAlbum(album: AlbumEntity, tracks: List<TrackEntity>) {

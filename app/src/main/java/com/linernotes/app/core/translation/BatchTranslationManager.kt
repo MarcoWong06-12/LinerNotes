@@ -4,11 +4,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import com.linernotes.app.core.i18n.TranslationTargetLanguage
+import com.linernotes.app.core.lyric.AiAnnotationCurator
+import com.linernotes.app.core.lyric.LyricSanitizer
 import com.linernotes.app.core.preference.AiPreferences
+import com.linernotes.app.core.util.ChineseConverter
 import com.linernotes.app.data.local.entity.TrackEntity
 import com.linernotes.app.data.remote.TranslationService
 import com.linernotes.app.domain.repository.AlbumRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,29 +40,129 @@ class BatchTranslationManager @Inject constructor(
     private val translationService: TranslationService,
     private val aiPreferences: AiPreferences
 ) {
+    companion object {
+        private const val TAG = "BatchTranslation"
+        private val CJK_REGEX = Regex("""[\u4e00-\u9fff]""")
+    }
+
+    private data class TrackTranslationSpec(
+        val targetCode: String,
+        val isChineseTarget: Boolean,
+        val isTraditionalTarget: Boolean,
+        val deCensorEnabled: Boolean
+    )
+
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var batchJob: Job? = null
 
     private val _state = MutableStateFlow(BatchTranslationState())
     val state: StateFlow<BatchTranslationState> = _state.asStateFlow()
 
+    private fun currentTranslationSpec(): TrackTranslationSpec {
+        val targetCode = aiPreferences.targetLanguage
+        val resolvedTarget = TranslationTargetLanguage.fromCode(targetCode)
+        val isChineseTarget = resolvedTarget.fallbackIso.startsWith("zh", ignoreCase = true)
+        val isTraditionalTarget = isChineseTarget && (
+            targetCode.equals("zh-TW", ignoreCase = true) ||
+                resolvedTarget == TranslationTargetLanguage.ZH_TW ||
+                aiPreferences.isTraditionalChinese
+            )
+        return TrackTranslationSpec(
+            targetCode = targetCode,
+            isChineseTarget = isChineseTarget,
+            isTraditionalTarget = isTraditionalTarget,
+            deCensorEnabled = aiPreferences.isDeCensorEnabled
+        )
+    }
+
+    private suspend fun translateAndPersistTrack(
+        track: TrackEntity,
+        spec: TrackTranslationSpec
+    ) {
+        val originalLyrics = track.originalLyrics?.takeIf { it.isNotBlank() } ?: return
+        val effectiveOrigLyrics = if (spec.deCensorEnabled && LyricSanitizer.hasCensorship(originalLyrics)) {
+            LyricSanitizer.decensorLyrics(originalLyrics, null, track.translatedLyrics)
+        } else {
+            originalLyrics
+        }
+
+        // 若目标语言为中文且原文已是中文，跳过机器翻译，仅在需要反审查修复时更新原文
+        if (spec.isChineseTarget && AiAnnotationCurator.isAlreadyChinese(effectiveOrigLyrics)) {
+            if (effectiveOrigLyrics != originalLyrics) {
+                repository.updateTrackTranslation(
+                    trackId = track.id,
+                    translatedTitle = track.translatedTitle,
+                    originalLyrics = effectiveOrigLyrics,
+                    translatedLyrics = track.translatedLyrics
+                )
+            }
+            return
+        }
+
+        val result = translationService.translateTrack(
+            trackTitle = track.title,
+            originalLyrics = effectiveOrigLyrics,
+            targetLanguageCode = spec.targetCode,
+            highPriority = false
+        )
+
+        val rawTranslatedLyrics = result.translatedLyrics.trim()
+        if (rawTranslatedLyrics.isBlank() || translationService.isInvalidTranslation(rawTranslatedLyrics)) {
+            throw IllegalStateException("Translation returned empty or invalid lyrics")
+        }
+        if (spec.isChineseTarget && !CJK_REGEX.containsMatchIn(rawTranslatedLyrics)) {
+            throw IllegalStateException("Chinese translation produced no CJK characters")
+        }
+
+        val decensoredLyrics = if (spec.deCensorEnabled && spec.isChineseTarget && LyricSanitizer.hasCensorship(rawTranslatedLyrics)) {
+            LyricSanitizer.decensorChineseLyrics(rawTranslatedLyrics, effectiveOrigLyrics) ?: rawTranslatedLyrics
+        } else {
+            rawTranslatedLyrics
+        }
+        val finalTranslatedLyrics = if (spec.isTraditionalTarget) {
+            ChineseConverter.toTraditional(decensoredLyrics)
+        } else {
+            decensoredLyrics
+        }
+
+        val validTitle = result.translatedTitle?.takeIf {
+            it.isNotBlank() && !translationService.isInvalidTranslation(it)
+        }
+        val finalTranslatedTitle = validTitle?.let { title ->
+            val decensoredTitle = if (spec.deCensorEnabled && LyricSanitizer.hasCensorship(title)) {
+                LyricSanitizer.decensorTitle(title, track.title)
+            } else {
+                title
+            }
+            if (spec.isTraditionalTarget) ChineseConverter.toTraditional(decensoredTitle) else decensoredTitle
+        } ?: track.translatedTitle
+
+        repository.updateTrackTranslation(
+            trackId = track.id,
+            translatedTitle = finalTranslatedTitle,
+            originalLyrics = effectiveOrigLyrics,
+            translatedLyrics = finalTranslatedLyrics
+        )
+    }
+
     fun startBatchTranslation(albumId: String, albumTitle: String) {
         if (_state.value.isTranslating) {
-            Log.d("BatchTranslation", "当前已有一个正在进行的翻译任务，请等待完成或取消")
+            Log.d(TAG, "当前已有一个正在进行的翻译任务，请等待完成或取消")
             return
         }
 
         batchJob?.cancel()
         batchJob = managerScope.launch {
             try {
-                Log.d("BatchTranslation", "启动整张专辑批量翻译: 《$albumTitle》")
+                Log.d(TAG, "启动整张专辑批量翻译: 《$albumTitle》")
+                val spec = currentTranslationSpec()
 
                 // 1. 获取专辑所有曲目并筛选有歌词的曲目
                 val albumWithTracks = repository.getAlbumBookletStream(albumId).first()
                 val candidateTracks = albumWithTracks?.tracks?.filter { !it.originalLyrics.isNullOrBlank() } ?: emptyList()
 
                 if (candidateTracks.isEmpty()) {
-                    Log.d("BatchTranslation", "专辑中未找到包含歌词的曲目")
+                    Log.d(TAG, "专辑中未找到包含歌词的曲目")
                     _state.update {
                         it.copy(
                             isTranslating = false,
@@ -97,21 +202,14 @@ class BatchTranslationManager @Inject constructor(
                     }
 
                     try {
-                        val result = translationService.translateTrack(
-                            trackTitle = track.title,
-                            originalLyrics = track.originalLyrics!!
-                        )
-                        repository.updateTrackTranslation(
-                            trackId = track.id,
-                            translatedTitle = result.translatedTitle ?: track.translatedTitle,
-                            originalLyrics = track.originalLyrics,
-                            translatedLyrics = result.translatedLyrics
-                        )
+                        translateAndPersistTrack(track, spec)
                         successfulTracks.add(track)
-                        Log.d("BatchTranslation", "《${track.title}》翻译完成并已落库")
+                        Log.d(TAG, "《${track.title}》翻译完成并已落库")
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         failedTracks.add(track)
-                        Log.e("BatchTranslation", "《${track.title}》第一轮暂未完成: ${e.message}，已加入末尾补译队列")
+                        Log.e(TAG, "《${track.title}》第一轮暂未完成: ${e.message}，已加入末尾补译队列")
                     }
 
                     // 歌曲之间保持 400ms 微小缓冲，避免 API 判定为恶意突发扫描
@@ -120,7 +218,7 @@ class BatchTranslationManager @Inject constructor(
 
                 // 4. 第二轮失败补偿修复机制 (Second-Pass Recovery)
                 if (failedTracks.isNotEmpty() && isActive) {
-                    Log.d("BatchTranslation", "首轮存在 ${failedTracks.size} 首未完成，2 秒后启动二次补偿修复...")
+                    Log.d(TAG, "首轮存在 ${failedTracks.size} 首未完成，2 秒后启动二次补偿修复...")
                     _state.update { it.copy(userMessage = "首轮有 ${failedTracks.size} 首歌曲受阻，正在自动执行二次补偿...") }
                     delay(2000)
 
@@ -129,21 +227,14 @@ class BatchTranslationManager @Inject constructor(
                         if (!isActive) break
                         _state.update { it.copy(currentTrackTitle = "【补译】${failedTrack.title}") }
                         try {
-                            val result = translationService.translateTrack(
-                                trackTitle = failedTrack.title,
-                                originalLyrics = failedTrack.originalLyrics!!
-                            )
-                            repository.updateTrackTranslation(
-                                trackId = failedTrack.id,
-                                translatedTitle = result.translatedTitle ?: failedTrack.translatedTitle,
-                                originalLyrics = failedTrack.originalLyrics,
-                                translatedLyrics = result.translatedLyrics
-                            )
+                            translateAndPersistTrack(failedTrack, spec)
                             successfulTracks.add(failedTrack)
-                            Log.d("BatchTranslation", "《${failedTrack.title}》补偿翻译成功并已写入本地")
+                            Log.d(TAG, "《${failedTrack.title}》补偿翻译成功并已写入本地")
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             stillFailed.add(failedTrack)
-                            Log.e("BatchTranslation", "《${failedTrack.title}》二次重试仍未成功: ${e.message}")
+                            Log.e(TAG, "《${failedTrack.title}》二次重试仍未成功: ${e.message}")
                         }
                         delay(600)
                     }
@@ -159,15 +250,17 @@ class BatchTranslationManager @Inject constructor(
                     "整张专辑翻译结束：已完成 $finalSuccess 首，${finalFailed} 首未完成（可在单曲页重试）"
                 }
 
-                Log.d("BatchTranslation", finishMsg)
+                Log.d(TAG, finishMsg)
                 _state.update {
                     it.copy(
                         isTranslating = false,
                         userMessage = finishMsg
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("BatchTranslation", "批量翻译异常: ${e.message}")
+                Log.e(TAG, "批量翻译异常: ${e.message}")
                 _state.update {
                     it.copy(
                         isTranslating = false,
@@ -186,41 +279,40 @@ class BatchTranslationManager @Inject constructor(
     fun autoFillMissingTranslations(albumId: String, albumTitle: String, inputTracks: List<TrackEntity>? = null) {
         managerScope.launch {
             try {
+                val spec = currentTranslationSpec()
                 val candidateTracks = inputTracks?.takeIf { it.isNotEmpty() }
                     ?: repository.getAlbumBookletStream(albumId).first()?.tracks ?: emptyList()
-                val missingTracks = candidateTracks.filter { 
-                    !it.originalLyrics.isNullOrBlank() && it.translatedLyrics.isNullOrBlank() 
+                val missingTracks = candidateTracks.filter { track ->
+                    val orig = track.originalLyrics
+                    !orig.isNullOrBlank() &&
+                        track.translatedLyrics.isNullOrBlank() &&
+                        !(spec.isChineseTarget && AiAnnotationCurator.isAlreadyChinese(orig))
                 }
 
                 if (missingTracks.isEmpty()) {
-                    Log.d("BatchTranslation", "《$albumTitle》所有歌曲均已具备翻译，无需自动补齐")
+                    Log.d(TAG, "《$albumTitle》所有歌曲均已具备翻译，无需自动补齐")
                     return@launch
                 }
 
-                Log.d("BatchTranslation", "《$albumTitle》开始后台自动补齐缺失翻译，共 ${missingTracks.size} 首")
+                Log.d(TAG, "《$albumTitle》开始后台自动补齐缺失翻译，共 ${missingTracks.size} 首")
                 var filledCount = 0
                 for ((index, track) in missingTracks.withIndex()) {
                     if (!isActive) break
                     try {
-                        val result = translationService.translateTrack(
-                            trackTitle = track.title,
-                            originalLyrics = track.originalLyrics!!
-                        )
-                        repository.updateTrackTranslation(
-                            trackId = track.id,
-                            translatedTitle = result.translatedTitle ?: track.translatedTitle,
-                            originalLyrics = track.originalLyrics,
-                            translatedLyrics = result.translatedLyrics
-                        )
+                        translateAndPersistTrack(track, spec)
                         filledCount++
-                        Log.d("BatchTranslation", "已自动补齐《${track.title}》翻译 [${index + 1}/${missingTracks.size}]")
+                        Log.d(TAG, "已自动补齐《${track.title}》翻译 [${index + 1}/${missingTracks.size}]")
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        Log.e("BatchTranslation", "自动补译《${track.title}》失败: ${e.message}")
+                        Log.e(TAG, "自动补译《${track.title}》失败: ${e.message}")
                     }
                     delay(300)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("BatchTranslation", "autoFillMissingTranslations 异常: ${e.message}")
+                Log.e(TAG, "autoFillMissingTranslations 异常: ${e.message}")
             }
         }
     }
@@ -236,7 +328,7 @@ class BatchTranslationManager @Inject constructor(
                 )
             }
             stopForegroundService()
-            Log.d("BatchTranslation", "用户取消了专辑批量翻译")
+            Log.d(TAG, "用户取消了专辑批量翻译")
         }
     }
 
@@ -253,7 +345,7 @@ class BatchTranslationManager @Inject constructor(
                 context.startService(intent)
             }
         } catch (e: Exception) {
-            Log.e("BatchTranslation", "前台服务启动异常: ${e.message}")
+            Log.e(TAG, "前台服务启动异常: ${e.message}")
         }
     }
 
@@ -264,7 +356,7 @@ class BatchTranslationManager @Inject constructor(
             }
             context.startService(intent)
         } catch (e: Exception) {
-            Log.e("BatchTranslation", "前台服务关闭异常: ${e.message}")
+            Log.e(TAG, "前台服务关闭异常: ${e.message}")
         }
     }
 }

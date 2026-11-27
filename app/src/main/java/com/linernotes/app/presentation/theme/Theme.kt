@@ -26,6 +26,20 @@ private val DarkColorScheme = darkColorScheme(
     outline = Color(0xFF383840)
 )
 
+private val AmoledDarkColorScheme = darkColorScheme(
+    primary = PrimaryAccent,
+    secondary = SecondaryAccent,
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceVariant = Color(0xFF121214),
+    onPrimary = Color.Black,
+    onSecondary = Color.Black,
+    onBackground = OnSurfaceWhite,
+    onSurface = OnSurfaceWhite,
+    onSurfaceVariant = OnSurfaceMuted,
+    outline = Color(0xFF28282D)
+)
+
 private val LightColorScheme = lightColorScheme(
     primary = LightPrimaryAccent,
     secondary = LightSecondaryAccent,
@@ -43,6 +57,7 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun LinerNotesTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    isAmoledMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -50,16 +65,34 @@ fun LinerNotesTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = when {
+        darkTheme && isAmoledMode -> AmoledDarkColorScheme
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window
+            var ctx = view.context
+            var activity: Activity? = null
+            while (ctx != null) {
+                if (ctx is Activity) {
+                    activity = ctx
+                    break
+                }
+                ctx = (ctx as? android.content.ContextWrapper)?.baseContext
+            }
+            val window = activity?.window
             if (window != null) {
                 val insetsController = WindowCompat.getInsetsController(window, view)
-                insetsController.isAppearanceLightStatusBars = !darkTheme
-                insetsController.isAppearanceLightNavigationBars = !darkTheme
+                val expectLight = !darkTheme
+                if (insetsController.isAppearanceLightStatusBars != expectLight) {
+                    insetsController.isAppearanceLightStatusBars = expectLight
+                }
+                if (insetsController.isAppearanceLightNavigationBars != expectLight) {
+                    insetsController.isAppearanceLightNavigationBars = expectLight
+                }
             }
         }
     }
@@ -70,3 +103,4 @@ fun LinerNotesTheme(
         content = content
     )
 }
+

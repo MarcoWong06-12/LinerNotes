@@ -4,14 +4,18 @@ import com.linernotes.app.core.i18n.TranslationTargetLanguage
 import com.linernotes.app.core.lyric.AiAnnotationCurator
 import com.linernotes.app.core.preference.AiPreferences
 import com.linernotes.app.core.util.ChineseConverter
+import com.linernotes.app.core.util.HtmlUtils
 import com.linernotes.app.data.local.dao.LyricAnnotationDao
 import com.linernotes.app.data.local.entity.LyricAnnotationEntity
 import com.linernotes.app.data.local.entity.SongStoryEntity
 import com.linernotes.app.data.local.entity.TrackEntity
 import com.linernotes.app.data.remote.GeniusService
+import com.linernotes.app.data.remote.GeniusSongSearchResult
 import com.linernotes.app.data.remote.TranslationService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,6 +30,7 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -47,6 +52,8 @@ class AnnotationRepository @Inject constructor(
 
     companion object {
         private const val NEGATIVE_CACHE_DURATION_MS = 15 * 60 * 1000L // 15 分钟短效负向缓存，防止无典故歌曲频繁重复查询，同时避免网络波动造成长久死锁
+        private const val INTERACTIVE_TRANSLATION_TIMEOUT_MS = 18_000L
+        private val CJK_REGEX = Regex("""[\u4e00-\u9fff]""")
 
         /**
          * 智能近邻权重调度：根据当前正在播放/选中的曲目索引，以向后优先、放射状排列待预热曲目
@@ -74,11 +81,17 @@ class AnnotationRepository @Inject constructor(
         }
     }
 
+    private data class ProseTranslationSpec(
+        val targetIso: String,
+        val isChineseTarget: Boolean,
+        val isTraditionalTarget: Boolean
+    )
+
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activePrefetchAlbums = ConcurrentHashMap.newKeySet<String>()
     private val negativeCache = ConcurrentHashMap<Long, Long>()
-    private val translationJobs = ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
-    private var currentAlbumPrefetchJob: kotlinx.coroutines.Job? = null
+    private val translationJobs = ConcurrentHashMap<Long, Job>()
+    private var currentAlbumPrefetchJob: Job? = null
 
     private val _prewarmProgressFlow = MutableStateFlow<PrewarmProgress?>(null)
     val prewarmProgressFlow: StateFlow<PrewarmProgress?> = _prewarmProgressFlow.asStateFlow()
@@ -127,7 +140,6 @@ class AnnotationRepository @Inject constructor(
             lyricAnnotationDao.updateAnnotation(newAnnot)
         }
     }
-
 
     /**
      * 将专辑加入常驻后台预取队列（近邻优先调度、多轨受控并发下载与完整双语预热）
@@ -182,7 +194,9 @@ class AnnotationRepository @Inject constructor(
                                         isFinished = ready >= totalCount
                                     )
                                     delay(120)
-                                } catch (e: Exception) {
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
                                     // 静默处理，避免干扰前台正常交互
                                 }
                             }
@@ -221,7 +235,9 @@ class AnnotationRepository @Inject constructor(
                         try {
                             prefetchTrackInternal(track, artist, forceRefresh)
                             delay(120)
-                        } catch (e: Exception) {
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
                             // ignore
                         }
                     }
@@ -231,8 +247,7 @@ class AnnotationRepository @Inject constructor(
     }
 
     private suspend fun prefetchTrackInternal(track: TrackEntity, artist: String, forceRefresh: Boolean = false) {
-        val isTraditionalTarget = aiPreferences.targetLanguage == "zh-TW" ||
-            TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage) == TranslationTargetLanguage.ZH_TW
+        val spec = currentProseTranslationSpec()
 
         val checkedTime = negativeCache[track.id]
         val isNegCached = !forceRefresh && checkedTime != null && (System.currentTimeMillis() - checkedTime < NEGATIVE_CACHE_DURATION_MS)
@@ -245,16 +260,14 @@ class AnnotationRepository @Inject constructor(
         val isGeniusData = cachedStory?.source == "GENIUS" || cachedAnnotations.any { it.source == "GENIUS" }
 
         if (isGeniusData && !forceRefresh) {
-            // 已有 Genius 典故数据：检查是否有缺失或截断的中文对照翻译并静默补全
-            val needsStoryTrans = cachedStory != null && !cachedStory.descriptionPlain.isBlank() &&
-                !AiAnnotationCurator.isAlreadyChinese(cachedStory.descriptionPlain) &&
-                isTruncatedTranslation(cachedStory.descriptionPlain, cachedStory.descriptionTranslation)
+            // 已有 Genius 典故数据：检查是否有缺失或截断/失效的中文对照翻译并静默补全
+            val needsStoryTrans = cachedStory != null &&
+                needsProseTranslation(cachedStory.descriptionPlain, cachedStory.descriptionTranslation, spec)
             val needsAnnotTrans = cachedAnnotations.any {
-                !AiAnnotationCurator.isAlreadyChinese(it.explanationText) &&
-                isTruncatedTranslation(it.explanationText, it.explanationTranslation)
+                needsProseTranslation(it.explanationText, it.explanationTranslation, spec)
             }
             if (needsStoryTrans || needsAnnotTrans) {
-                launchBackgroundTranslation(track.id, cachedStory, cachedAnnotations, isTraditionalTarget)
+                launchBackgroundTranslation(track.id, cachedStory, cachedAnnotations, spec)
             }
             return
         }
@@ -275,8 +288,7 @@ class AnnotationRepository @Inject constructor(
         forceRefresh: Boolean = false
     ): Result<Pair<SongStoryEntity?, List<LyricAnnotationEntity>>> = withContext(Dispatchers.IO) {
         val trackId = track.id
-        val isTraditionalTarget = aiPreferences.targetLanguage == "zh-TW" ||
-            TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage) == TranslationTargetLanguage.ZH_TW
+        val spec = currentProseTranslationSpec()
 
         // 1. 本地 Room 缓存与负向缓存检查：
         if (forceRefresh) {
@@ -310,7 +322,9 @@ class AnnotationRepository @Inject constructor(
             val validCachedAnnotations = if (isCorruptedDuplicateCache) emptyList() else cachedAnnotations
             val isGeniusData = cachedStory?.source == "GENIUS" || validCachedAnnotations.any { it.source == "GENIUS" }
             if (isGeniusData && (validCachedAnnotations.isNotEmpty() || cachedStory != null)) {
-                val fixedStory = if (cachedStory != null && AiAnnotationCurator.isAlreadyChinese(cachedStory.descriptionPlain) &&
+                val fixedStory = if (cachedStory != null &&
+                    spec.isChineseTarget &&
+                    AiAnnotationCurator.isAlreadyChinese(cachedStory.descriptionPlain) &&
                     !cachedStory.descriptionTranslation.isNullOrBlank()
                 ) {
                     val s = cachedStory.copy(descriptionTranslation = null)
@@ -318,11 +332,14 @@ class AnnotationRepository @Inject constructor(
                     s
                 } else cachedStory
 
-                // 自动排查并自愈历史损坏/截断的翻译缓存（如旧版仅截取第一行导致的残缺翻译）
-                val hasTruncatedStory = fixedStory != null && isTruncatedTranslation(fixedStory.descriptionPlain, fixedStory.descriptionTranslation)
-                val hasTruncatedAnnots = validCachedAnnotations.any { isTruncatedTranslation(it.explanationText, it.explanationTranslation) }
-                if (hasTruncatedStory || hasTruncatedAnnots) {
-                    launchBackgroundTranslation(trackId, fixedStory, validCachedAnnotations, isTraditionalTarget)
+                // 自动排查并自愈历史损坏/截断/拒答的翻译缓存
+                val hasInvalidStory = fixedStory != null &&
+                    needsProseTranslation(fixedStory.descriptionPlain, fixedStory.descriptionTranslation, spec)
+                val hasInvalidAnnots = validCachedAnnotations.any {
+                    needsProseTranslation(it.explanationText, it.explanationTranslation, spec)
+                }
+                if (hasInvalidStory || hasInvalidAnnots) {
+                    launchBackgroundTranslation(trackId, fixedStory, validCachedAnnotations, spec)
                 }
 
                 return@withContext Result.success(Pair(fixedStory, validCachedAnnotations.filter { it.source == "GENIUS" }))
@@ -333,44 +350,54 @@ class AnnotationRepository @Inject constructor(
         val cleanTitle = GeniusService.sanitizeTitle(track.title)
         val customToken = aiPreferences.geniusToken.takeIf { it.isNotBlank() }
 
-        var searchHit: com.linernotes.app.data.remote.GeniusSongSearchResult? = null
+        var searchHit: GeniusSongSearchResult? = null
         var geniusRequestSucceeded = false
         var storyEntity: SongStoryEntity? = null
         val annotationEntities = mutableListOf<LyricAnnotationEntity>()
 
         try {
-            searchHit = GeniusService.searchSong(
+            val outcome = GeniusService.searchSongWithOutcome(
                 title = cleanTitle,
                 artist = artist,
                 customToken = customToken
             )
-            geniusRequestSucceeded = GeniusService.lastRequestConnected
+            searchHit = outcome.result
+            geniusRequestSucceeded = outcome.connected
 
             if (searchHit != null) {
                 val songId = searchHit.id
 
                 // 2.1 获取歌曲背景总览 (About this Song)
                 val detail = GeniusService.getSongDetails(songId, customToken)
-                if (detail != null && (detail.descriptionPlain.isNotBlank() || !detail.headerImageUrl.isNullOrBlank())) {
-                    storyEntity = SongStoryEntity(
-                        trackId = trackId,
-                        geniusSongId = songId,
-                        title = detail.title,
-                        artist = detail.artist,
-                        descriptionPlain = detail.descriptionPlain,
-                        releaseDate = detail.releaseDate,
-                        headerImageUrl = detail.headerImageUrl ?: searchHit.coverUrl,
-                        songArtImageUrl = detail.songArtImageUrl ?: searchHit.coverUrl,
-                        producerCredits = detail.producerCredits,
-                        songUrl = detail.songUrl ?: searchHit.url,
-                        source = "GENIUS"
-                    )
+                if (detail != null) {
+                    val cleanedDesc = HtmlUtils.cleanPlainText(detail.descriptionPlain)
+                    val validDesc = if (GeniusService.isValidStoryDescription(cleanedDesc)) cleanedDesc else ""
+                    if (validDesc.isNotBlank() || !detail.headerImageUrl.isNullOrBlank() || !detail.songArtImageUrl.isNullOrBlank()) {
+                        storyEntity = SongStoryEntity(
+                            trackId = trackId,
+                            geniusSongId = songId,
+                            title = detail.title,
+                            artist = detail.artist,
+                            descriptionPlain = validDesc,
+                            releaseDate = detail.releaseDate,
+                            headerImageUrl = detail.headerImageUrl ?: searchHit.coverUrl,
+                            songArtImageUrl = detail.songArtImageUrl ?: searchHit.coverUrl,
+                            producerCredits = detail.producerCredits,
+                            songUrl = detail.songUrl ?: searchHit.url,
+                            source = "GENIUS"
+                        )
+                    }
                 }
 
                 // 2.2 获取该曲目的全部逐句歌词典故列表 (Referents)
                 val referents = GeniusService.getReferents(songId, customToken)
+                geniusRequestSucceeded = GeniusService.lastRequestConnected || storyEntity != null || referents.isNotEmpty()
                 for (ref in referents) {
                     val primaryAnnot = ref.annotations.firstOrNull() ?: continue
+                    val cleanFragment = HtmlUtils.cleanPlainText(ref.fragment)
+                    val cleanBody = HtmlUtils.cleanPlainText(primaryAnnot.bodyPlain)
+                    if (cleanFragment.isBlank() || cleanBody.isBlank()) continue
+
                     val imagesJson = if (primaryAnnot.imageUrls.isNotEmpty()) {
                         JSONArray(primaryAnnot.imageUrls).toString()
                     } else null
@@ -378,8 +405,8 @@ class AnnotationRepository @Inject constructor(
                     annotationEntities.add(
                         LyricAnnotationEntity(
                             trackId = trackId,
-                            lyricFragment = ref.fragment,
-                            explanationText = primaryAnnot.bodyPlain,
+                            lyricFragment = cleanFragment,
+                            explanationText = cleanBody,
                             authorName = primaryAnnot.authorName,
                             authorAvatarUrl = primaryAnnot.authorAvatarUrl,
                             isVerified = primaryAnnot.verified,
@@ -392,8 +419,11 @@ class AnnotationRepository @Inject constructor(
                     )
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             // 网络受限或 Genius 超时，不标记请求成功
+            geniusRequestSucceeded = false
         }
 
         // 3. 本地持久化与缓存更新：
@@ -402,23 +432,27 @@ class AnnotationRepository @Inject constructor(
 
             if (hasNewData) {
                 if (storyEntity != null) {
-                    if (AiAnnotationCurator.isAlreadyChinese(storyEntity.descriptionPlain)) {
+                    if (spec.isChineseTarget && AiAnnotationCurator.isAlreadyChinese(storyEntity.descriptionPlain)) {
                         storyEntity = storyEntity.copy(descriptionTranslation = null)
                     }
                     lyricAnnotationDao.insertSongStory(storyEntity)
                 }
 
-                // 原子替换该曲目的所有注释（删除旧的并插入新的，获取赋予了真实数据库自增 PrimaryKey 的实体列表）
-                val persistedAnnotations = lyricAnnotationDao.replaceAnnotationsForTrack(trackId, annotationEntities)
-                val savedAnnotations = if (persistedAnnotations.isNotEmpty() && persistedAnnotations.all { it.id > 0L }) {
-                    persistedAnnotations
+                // 原子替换该曲目的所有注释（仅当获取到非空注释列表时替换，防止 Referents 异常清空本地已有注释）
+                val savedAnnotations = if (annotationEntities.isNotEmpty()) {
+                    val persistedAnnotations = lyricAnnotationDao.replaceAnnotationsForTrack(trackId, annotationEntities)
+                    if (persistedAnnotations.isNotEmpty() && persistedAnnotations.all { it.id > 0L }) {
+                        persistedAnnotations
+                    } else {
+                        lyricAnnotationDao.getAnnotations(trackId).ifEmpty { annotationEntities }
+                    }
                 } else {
-                    lyricAnnotationDao.getAnnotations(trackId).ifEmpty { annotationEntities }
+                    lyricAnnotationDao.getAnnotations(trackId).filter { it.source == "GENIUS" }
                 }
                 negativeCache.remove(trackId)
 
-                // 4. 在统一受管的 repositoryScope 中执行后台异步中文对照翻译
-                launchBackgroundTranslation(trackId, storyEntity, savedAnnotations, isTraditionalTarget)
+                // 4. 在统一受管的 repositoryScope 中执行后台异步批量对照翻译
+                launchBackgroundTranslation(trackId, storyEntity, savedAnnotations, spec)
 
                 return@withContext Result.success(Pair(storyEntity, savedAnnotations))
             } else {
@@ -451,54 +485,118 @@ class AnnotationRepository @Inject constructor(
     }
 
     /**
-     * 针对外文注释进行本地中文/目标语言机器翻译并持久化
+     * 交互快车道：用户点击单条歌词典故时以 highPriority = true 批量并发翻译片段与解说正文并持久化
      */
     suspend fun translateAnnotation(annotation: LyricAnnotationEntity): LyricAnnotationEntity = withContext(Dispatchers.IO) {
-        val isTraditionalTarget = aiPreferences.targetLanguage == "zh-TW" ||
-            TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage) == TranslationTargetLanguage.ZH_TW
-
+        val spec = currentProseTranslationSpec()
         var updated = annotation
 
-        // 翻译歌词片段
-        if (!AiAnnotationCurator.isAlreadyChinese(updated.lyricFragment)) {
-            val transLyric = translationService.translateText(updated.lyricFragment, "zh")
-            if (!transLyric.isNullOrBlank()) {
-                val finalLyric = if (isTraditionalTarget) ChineseConverter.toTraditional(transLyric) else transLyric
-                updated = updated.copy(lyricTranslation = finalLyric)
+        val needLyric = updated.lyricTranslation.isNullOrBlank() &&
+            !(spec.isChineseTarget && AiAnnotationCurator.isAlreadyChinese(updated.lyricFragment))
+        val needExpl = !(spec.isChineseTarget && AiAnnotationCurator.isAlreadyChinese(updated.explanationText))
+
+        val batchInputs = mutableListOf<String>()
+        val lyricIdx = if (needLyric) batchInputs.size.also { batchInputs.add(updated.lyricFragment) } else -1
+        val explIdx = if (needExpl) batchInputs.size.also { batchInputs.add(updated.explanationText) } else -1
+
+        if (batchInputs.isNotEmpty()) {
+            val batchOutputs = withTimeoutOrNull(INTERACTIVE_TRANSLATION_TIMEOUT_MS) {
+                translationService.translateTextsBatch(
+                    texts = batchInputs,
+                    targetIso = spec.targetIso,
+                    highPriority = true
+                )
+            } ?: emptyList()
+
+            if (lyricIdx >= 0) {
+                finalizeTranslatedProse(batchOutputs.getOrNull(lyricIdx), updated.lyricFragment, spec)?.let {
+                    updated = updated.copy(lyricTranslation = it)
+                }
+            }
+            if (explIdx >= 0) {
+                finalizeTranslatedProse(batchOutputs.getOrNull(explIdx), updated.explanationText, spec)?.let {
+                    updated = updated.copy(explanationTranslation = it)
+                }
             }
         }
 
-        // 翻译典故解说 (无条件重新完整翻译，杜绝受历史截断数据阻塞)
-        if (!AiAnnotationCurator.isAlreadyChinese(updated.explanationText)) {
-            val targetIso = TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage).fallbackIso
-            val translated = translationService.translateText(updated.explanationText, targetIso)
-            val baseTrans = if (!translated.isNullOrBlank()) translated else updated.explanationText
-            val finalTrans = if (isTraditionalTarget) ChineseConverter.toTraditional(baseTrans) else baseTrans
-            updated = updated.copy(explanationTranslation = finalTrans)
+        if (updated != annotation) {
+            lyricAnnotationDao.updateAnnotation(updated)
         }
-
-        lyricAnnotationDao.updateAnnotation(updated)
         updated
     }
 
     /**
-     * 针对外文歌曲背景故事进行本地中文/目标语言机器翻译并持久化
+     * 交互快车道：用户点击背景故事时以 highPriority = true 直连翻译并持久化
      */
     suspend fun translateSongStory(story: SongStoryEntity): SongStoryEntity = withContext(Dispatchers.IO) {
-        if (AiAnnotationCurator.isAlreadyChinese(story.descriptionPlain)) {
+        val spec = currentProseTranslationSpec()
+        if (story.descriptionPlain.isBlank() ||
+            (spec.isChineseTarget && AiAnnotationCurator.isAlreadyChinese(story.descriptionPlain))
+        ) {
             return@withContext story
         }
 
-        val isTraditionalTarget = aiPreferences.targetLanguage == "zh-TW" ||
-            TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage) == TranslationTargetLanguage.ZH_TW
-        val targetIso = TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage).fallbackIso
-        val translated = translationService.translateText(story.descriptionPlain, targetIso)
-        val baseTrans = if (!translated.isNullOrBlank()) translated else story.descriptionPlain
-        val finalTrans = if (isTraditionalTarget) ChineseConverter.toTraditional(baseTrans) else baseTrans
+        val translated = withTimeoutOrNull(INTERACTIVE_TRANSLATION_TIMEOUT_MS) {
+            translationService.translateText(
+                text = story.descriptionPlain,
+                targetIso = spec.targetIso,
+                highPriority = true
+            )
+        }
+        val finalTrans = finalizeTranslatedProse(translated, story.descriptionPlain, spec)
+            ?: return@withContext story
 
         val updated = story.copy(descriptionTranslation = finalTrans)
         lyricAnnotationDao.updateSongStory(updated)
         updated
+    }
+
+    private fun currentProseTranslationSpec(): ProseTranslationSpec {
+        val prefCode = aiPreferences.targetLanguage
+        val resolved = TranslationTargetLanguage.fromCode(prefCode)
+        val targetIso = resolved.fallbackIso
+        val isChineseTarget = targetIso.startsWith("zh", ignoreCase = true)
+        val isTraditionalTarget = isChineseTarget && (
+            prefCode.equals("zh-TW", ignoreCase = true) ||
+                resolved == TranslationTargetLanguage.ZH_TW ||
+                aiPreferences.isTraditionalChinese
+            )
+        return ProseTranslationSpec(targetIso, isChineseTarget, isTraditionalTarget)
+    }
+
+    private fun isValidTranslatedText(translated: String?, source: String, targetIso: String): Boolean {
+        if (translated.isNullOrBlank()) return false
+        val cleaned = HtmlUtils.cleanTranslationOutput(translated).trim()
+        if (cleaned.isBlank() || translationService.isInvalidTranslation(cleaned)) return false
+        if (cleaned.equals(source.trim(), ignoreCase = true)) return false
+        if (isTruncatedTranslation(source, cleaned)) return false
+        return if (targetIso.startsWith("zh", ignoreCase = true)) {
+            AiAnnotationCurator.isAlreadyChinese(cleaned) || CJK_REGEX.containsMatchIn(cleaned)
+        } else {
+            cleaned.any { it.isLetter() }
+        }
+    }
+
+    private fun finalizeTranslatedProse(
+        rawTranslation: String?,
+        sourceText: String,
+        spec: ProseTranslationSpec
+    ): String? {
+        if (!isValidTranslatedText(rawTranslation, sourceText, spec.targetIso)) return null
+        val cleaned = HtmlUtils.cleanTranslationOutput(rawTranslation!!)
+        return if (spec.isTraditionalTarget) ChineseConverter.toTraditional(cleaned) else cleaned
+    }
+
+    private fun needsProseTranslation(
+        sourceText: String,
+        existingTranslation: String?,
+        spec: ProseTranslationSpec
+    ): Boolean {
+        if (sourceText.isBlank()) return false
+        if (spec.isChineseTarget && AiAnnotationCurator.isAlreadyChinese(sourceText)) return false
+        return existingTranslation.isNullOrBlank() ||
+            !isValidTranslatedText(existingTranslation, sourceText, spec.targetIso)
     }
 
     private fun isTruncatedTranslation(original: String, translation: String?): Boolean {
@@ -514,46 +612,81 @@ class AnnotationRepository @Inject constructor(
         trackId: Long,
         storyEntity: SongStoryEntity?,
         savedAnnotations: List<LyricAnnotationEntity>,
-        isTraditionalTarget: Boolean
+        spec: ProseTranslationSpec
     ) {
         translationJobs[trackId]?.cancel()
         val job = repositoryScope.launch {
             try {
-                // 1. 异步翻译背景故事（针对空翻译或历史被截断的残缺翻译）
-                if (storyEntity != null && !storyEntity.descriptionPlain.isBlank() &&
-                    !AiAnnotationCurator.isAlreadyChinese(storyEntity.descriptionPlain) &&
-                    isTruncatedTranslation(storyEntity.descriptionPlain, storyEntity.descriptionTranslation)
-                ) {
-                    try {
-                        val transStory = translationService.translateText(storyEntity.descriptionPlain, "zh")
-                        if (!transStory.isNullOrBlank()) {
-                            val finalStoryTrans = if (isTraditionalTarget) ChineseConverter.toTraditional(transStory) else transStory
-                            val updatedStory = storyEntity.copy(descriptionTranslation = finalStoryTrans)
-                            lyricAnnotationDao.updateSongStory(updatedStory)
-                        }
-                    } catch (e: Exception) { /* ignore */ }
-                }
-
-                // 2. 顺序/温和翻译各条歌词注释解说正文 (带延时防限流，优先聚焦解说实现快速中文展示)
-                for (annot in savedAnnotations) {
-                    try {
-                        var updated = annot
-                        val needsExplanationTrans = isTruncatedTranslation(annot.explanationText, annot.explanationTranslation)
-                        if (!AiAnnotationCurator.isAlreadyChinese(annot.explanationText) && needsExplanationTrans) {
-                            val trans = translationService.translateText(annot.explanationText, "zh")
-                            if (!trans.isNullOrBlank()) {
-                                val finalTrans = if (isTraditionalTarget) ChineseConverter.toTraditional(trans) else trans
-                                updated = updated.copy(explanationTranslation = finalTrans)
+                supervisorScope {
+                    // 1. 异步翻译背景故事（针对空翻译、截断或失效译文）
+                    val storyJob = async {
+                        if (storyEntity != null &&
+                            needsProseTranslation(storyEntity.descriptionPlain, storyEntity.descriptionTranslation, spec)
+                        ) {
+                            try {
+                                val transStory = translationService.translateText(
+                                    text = storyEntity.descriptionPlain,
+                                    targetIso = spec.targetIso,
+                                    highPriority = false
+                                )
+                                val finalStoryTrans = finalizeTranslatedProse(transStory, storyEntity.descriptionPlain, spec)
+                                if (finalStoryTrans != null) {
+                                    lyricAnnotationDao.updateSongStory(
+                                        storyEntity.copy(descriptionTranslation = finalStoryTrans)
+                                    )
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
                             }
                         }
-                        if (updated != annot && updated.id > 0L) {
-                            lyricAnnotationDao.updateAnnotation(updated)
+                    }
+
+                    // 2. 批量翻译歌词注释解说正文（4 条/批 + 间隔节流，优先聚焦解说实现快速中文展示）
+                    val annotationsJob = async {
+                        val pendingAnnots = savedAnnotations.filter { annot ->
+                            annot.id > 0L && needsProseTranslation(annot.explanationText, annot.explanationTranslation, spec)
                         }
-                        delay(100)
-                    } catch (e: Exception) { /* ignore */ }
+                        if (pendingAnnots.isEmpty()) return@async
+
+                        val batches = pendingAnnots.chunked(4)
+                        val batchSemaphore = Semaphore(1)
+
+                        batches.forEachIndexed { batchIdx, batch ->
+                            batchSemaphore.withPermit {
+                                if (batchIdx > 0) delay(80L)
+                                try {
+                                    val inputs = batch.map { it.explanationText }
+                                    val outputs = translationService.translateTextsBatch(
+                                        texts = inputs,
+                                        targetIso = spec.targetIso,
+                                        highPriority = false
+                                    )
+                                    batch.forEachIndexed { pos, annot ->
+                                        val finalTrans = finalizeTranslatedProse(
+                                            outputs.getOrNull(pos),
+                                            annot.explanationText,
+                                            spec
+                                        )
+                                        if (finalTrans != null) {
+                                            lyricAnnotationDao.updateAnnotation(
+                                                annot.copy(explanationTranslation = finalTrans)
+                                            )
+                                        }
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
+
+                    storyJob.await()
+                    annotationsJob.await()
                 }
             } finally {
-                coroutineContext[kotlinx.coroutines.Job]?.let { thisJob ->
+                coroutineContext[Job]?.let { thisJob ->
                     translationJobs.remove(trackId, thisJob)
                 }
             }

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">LinerNotes</string>
+    <string name="notification_listener_service_label">LinerNotes Media Session Listener</string>
+    <string name="tile_floating_lyrics">Floating Lyrics</string>
+</resources>

@@ -1,56 +1,72 @@
 package com.linernotes.app.presentation.booklet
 
 import android.bluetooth.BluetoothDevice
+import android.content.Context
+import android.os.SystemClock
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.linernotes.app.core.lyric.AiAnnotationCurator
-import com.linernotes.app.core.lyric.LyricAligner
-import com.linernotes.app.core.lyric.LyricSanitizer
-import com.linernotes.app.core.preference.AiPreferences
-import com.linernotes.app.data.local.entity.TrackEntity
-import com.linernotes.app.data.remote.TranslationService
-import com.linernotes.app.domain.model.BilingualLyricLine
-import com.linernotes.app.domain.model.LyricDisplayMode
-import com.linernotes.app.domain.repository.AlbumRepository
-import com.linernotes.app.presentation.booklet.model.BookletUiState
-import com.linernotes.app.core.translation.BatchTranslationManager
-import com.linernotes.app.core.translation.BatchTranslationState
-import com.linernotes.app.core.util.ChineseConverter
 import com.linernotes.app.core.bluetooth.CdConnectionState
 import com.linernotes.app.core.bluetooth.ShanlingBluetoothManager
+import com.linernotes.app.core.floating.CdFloatingBridge
+import com.linernotes.app.core.i18n.NowPlayingMessageKeys
+import com.linernotes.app.core.i18n.TranslationTargetLanguage
+import com.linernotes.app.core.lyric.AiAnnotationCurator
 import com.linernotes.app.core.lyric.LrcExporter
-import com.linernotes.app.data.local.dao.BookletDao
-import com.linernotes.app.data.local.dao.LyricOffsetDao
-import com.linernotes.app.data.local.entity.BookletPageEntity
-import com.linernotes.app.data.local.entity.LyricOffsetEntity
-import com.linernotes.app.data.local.entity.AlbumEntity
-import com.linernotes.app.data.remote.DiscogsService
-import com.linernotes.app.presentation.booklet.components.FuriganaMode
+import com.linernotes.app.core.lyric.LyricAligner
 import com.linernotes.app.core.lyric.LyricFragmentMatcher
-import com.linernotes.app.data.local.entity.LyricAnnotationEntity
-import com.linernotes.app.data.local.entity.SongStoryEntity
-import com.linernotes.app.data.repository.AnnotationRepository
-import android.content.Context
+import com.linernotes.app.core.lyric.LyricSanitizer
 import com.linernotes.app.core.media.CompanionPlaybackService
 import com.linernotes.app.core.media.MediaNotificationManager
 import com.linernotes.app.core.media.MediaPlaybackNotificationData
 import com.linernotes.app.core.media.PlaybackCommandHandler
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.linernotes.app.core.playback.LyricsContentState
+import com.linernotes.app.core.playback.MediaSourceApp
+import com.linernotes.app.core.playback.MissingTranslationNotice
+import com.linernotes.app.core.playback.PlaybackClockState
+import com.linernotes.app.core.playback.TrackMetadataState
+import com.linernotes.app.core.preference.AiPreferences
+import com.linernotes.app.core.preference.FloatingLyricsPreferences
+import com.linernotes.app.core.translation.BatchTranslationManager
+import com.linernotes.app.core.translation.BatchTranslationState
+import com.linernotes.app.core.util.ChineseConverter
+import com.linernotes.app.data.local.dao.BookletDao
+import com.linernotes.app.data.local.dao.LyricOffsetDao
+import com.linernotes.app.data.local.entity.AlbumEntity
+import com.linernotes.app.data.local.entity.BookletPageEntity
+import com.linernotes.app.data.local.entity.LyricAnnotationEntity
+import com.linernotes.app.data.local.entity.LyricOffsetEntity
+import com.linernotes.app.data.local.entity.SongStoryEntity
+import com.linernotes.app.data.local.entity.TrackEntity
+import com.linernotes.app.data.remote.DiscogsService
+import com.linernotes.app.data.remote.TranslationService
+import com.linernotes.app.data.remote.UnifiedLyricsService
+import com.linernotes.app.data.repository.AnnotationRepository
+import com.linernotes.app.domain.model.BilingualLyricLine
+import com.linernotes.app.domain.model.LyricCandidateItem
+import com.linernotes.app.domain.model.LyricDisplayMode
+import com.linernotes.app.domain.model.LyricSource
+import com.linernotes.app.domain.repository.AlbumRepository
+import com.linernotes.app.presentation.booklet.model.AnnotationLoadState
+import com.linernotes.app.presentation.booklet.model.BookletUiState
+import com.linernotes.app.presentation.common.FuriganaMode
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -59,13 +75,15 @@ class LyricBookletViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: AlbumRepository,
     val aiPreferences: AiPreferences,
+    private val floatingPreferences: FloatingLyricsPreferences,
     private val translationService: TranslationService,
     private val batchTranslationManager: BatchTranslationManager,
     val shanlingBluetoothManager: ShanlingBluetoothManager,
     private val lyricOffsetDao: LyricOffsetDao,
     private val bookletDao: BookletDao,
     private val annotationRepository: AnnotationRepository,
-    private val mediaNotificationManager: MediaNotificationManager
+    private val mediaNotificationManager: MediaNotificationManager,
+    private val cdFloatingBridge: CdFloatingBridge
 ) : ViewModel() {
 
     private var currentAlbumId: String = ""
@@ -75,9 +93,34 @@ class LyricBookletViewModel @Inject constructor(
     private var userSelectedTrackIndex = -1
     private var userSeekTimestamp = 0L
     private var userWantsPlay = true
+    private var epochCounter = 0L
+    private var lastActiveTrackId: Long? = null
+    private var lastAutoCheckedTrackId: Long? = null
 
-    private val _uiState = MutableStateFlow(BookletUiState())
+    private val _uiState = MutableStateFlow(
+        BookletUiState(
+            isAmoledMode = aiPreferences.isAmoledMode,
+            themeMode = aiPreferences.themeMode,
+            appLanguage = aiPreferences.appLanguage,
+            targetLanguage = aiPreferences.targetLanguage,
+            lyricsSource = aiPreferences.lyricsSource,
+            geniusToken = aiPreferences.geniusToken,
+            discogsToken = aiPreferences.discogsToken,
+            musixmatchToken = aiPreferences.musixmatchToken,
+            lyricAlignment = aiPreferences.lyricAlignment,
+            lyricTextSize = aiPreferences.lyricTextSize,
+            isDynamicAuroraEnabled = aiPreferences.isDynamicAuroraEnabled,
+            isWordByWordEnabled = aiPreferences.isWordByWordEnabled,
+            isDeCensorEnabled = aiPreferences.isDeCensorEnabled,
+            isTraditionalMode = aiPreferences.isTraditionalChinese,
+            globalOffsetMs = floatingPreferences.globalOffsetMs,
+            lyricOffsetMs = floatingPreferences.globalOffsetMs
+        )
+    )
     val uiState: StateFlow<BookletUiState> = _uiState.asStateFlow()
+
+    private val _playbackClockFlow = MutableStateFlow(PlaybackClockState())
+    val playbackClockFlow: StateFlow<PlaybackClockState> = _playbackClockFlow.asStateFlow()
 
     val batchTranslationState: StateFlow<BatchTranslationState> = batchTranslationManager.state
 
@@ -123,6 +166,14 @@ class LyricBookletViewModel @Inject constructor(
     }
 
     init {
+        cdFloatingBridge.registerTransportCallbacks(
+            onPrevious = { previousTrack() },
+            onPlayPause = { toggleCompanionPlay() },
+            onNext = { nextTrack() }
+        )
+
+        observePreferences()
+
         viewModelScope.launch {
             batchTranslationManager.state.collect { bState ->
                 if (!bState.userMessage.isNullOrBlank() && bState.albumId == currentAlbumId) {
@@ -188,23 +239,169 @@ class LyricBookletViewModel @Inject constructor(
         }
     }
 
-    val allShelfAlbums: StateFlow<List<com.linernotes.app.data.local.entity.AlbumEntity>> = repository.getCollectionStream()
+    private fun observePreferences() {
+        viewModelScope.launch {
+            aiPreferences.isAmoledModeFlow.collect { v ->
+                _uiState.update { it.copy(isAmoledMode = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.themeModeFlow.collect { v ->
+                _uiState.update { it.copy(themeMode = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.appLanguageFlow.collect { v ->
+                _uiState.update { it.copy(appLanguage = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.targetLanguageFlow.collect { v ->
+                _uiState.update { state ->
+                    val notice = classifyMissingTranslationNotice(state.alignedLyrics, state.isLoadingLyrics, v)
+                    state.copy(targetLanguage = v, missingTranslationNotice = notice)
+                }
+                syncFloatingLyricsToBridge()
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.lyricsSourceFlow.collect { v ->
+                _uiState.update { it.copy(lyricsSource = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.geniusTokenFlow.collect { v ->
+                _uiState.update { it.copy(geniusToken = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.discogsTokenFlow.collect { v ->
+                _uiState.update { it.copy(discogsToken = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.musixmatchTokenFlow.collect { v ->
+                _uiState.update { it.copy(musixmatchToken = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.lyricAlignmentFlow.collect { v ->
+                _uiState.update { it.copy(lyricAlignment = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.lyricTextSizeFlow.collect { v ->
+                _uiState.update { it.copy(lyricTextSize = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.isDynamicAuroraEnabledFlow.collect { v ->
+                _uiState.update { it.copy(isDynamicAuroraEnabled = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.isWordByWordEnabledFlow.collect { v ->
+                _uiState.update { it.copy(isWordByWordEnabled = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.isDeCensorEnabledFlow.collect { v ->
+                _uiState.update { it.copy(isDeCensorEnabled = v) }
+            }
+        }
+        viewModelScope.launch {
+            aiPreferences.isTraditionalChineseFlow.collect { isTrad ->
+                _uiState.update { it.copy(isTraditionalMode = isTrad) }
+            }
+        }
+        viewModelScope.launch {
+            floatingPreferences.globalOffsetMsFlow.collect { gOffset ->
+                _uiState.update { state ->
+                    val effectiveOffset = state.songOffsetMs + gOffset
+                    val activeIdx = findActiveLineIndex(state.alignedLyrics, state.currentPositionMs + effectiveOffset)
+                    state.copy(
+                        globalOffsetMs = gOffset,
+                        lyricOffsetMs = effectiveOffset,
+                        activeLineIndex = activeIdx
+                    )
+                }
+                val latest = _uiState.value
+                cdFloatingBridge.updateLyricOffsetMs(latest.lyricOffsetMs)
+                cdFloatingBridge.updateActiveLineIndex(latest.activeLineIndex)
+            }
+        }
+    }
+
+    val allShelfAlbums: StateFlow<List<AlbumEntity>> = repository.getCollectionStream()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
             initialValue = emptyList()
         )
 
-    private var loadBookletJob: kotlinx.coroutines.Job? = null
+    private var loadBookletJob: Job? = null
     private var prefetchedAlbumId: String? = null
-    private var loadAnnotationsJob: kotlinx.coroutines.Job? = null
-    private var annotationObserverJob: kotlinx.coroutines.Job? = null
-    private var trackSelectionJob: kotlinx.coroutines.Job? = null
+    private var loadAnnotationsJob: Job? = null
+    private var annotationObserverJob: Job? = null
+    private var trackSelectionJob: Job? = null
+    private var lyricFetchJob: Job? = null
+    private var candidateSearchJob: Job? = null
     private var lastLoadedAnnotationTrackId: Long? = null
     @Volatile
     private var currentTrackRawAnnotations: List<LyricAnnotationEntity> = emptyList()
     private var companionAnchorTime = 0L
     private var companionAnchorPositionMs = 0L
+
+    private fun updatePlaybackClock(positionMs: Long, isPlaying: Boolean, durationMs: Long, trackEpoch: Long) {
+        val anchorNow = SystemClock.elapsedRealtime()
+        val clock = PlaybackClockState(
+            trackEpoch = trackEpoch,
+            currentPositionMs = positionMs,
+            isPlaying = isPlaying,
+            playbackSpeed = 1.0f,
+            lastUpdateTimeMs = if (isPlaying) anchorNow else 0L,
+            durationMs = durationMs
+        )
+        _playbackClockFlow.value = clock
+        _uiState.update { it.copy(playbackClockState = clock) }
+        cdFloatingBridge.updateClock(clock)
+    }
+
+    private fun syncMetadataToBridge() {
+        val state = _uiState.value
+        val album = state.albumWithTracks?.album
+        val track = getCurrentTrack()
+        val metadata = TrackMetadataState(
+            trackEpoch = state.trackEpoch,
+            title = track?.title ?: album?.title.orEmpty(),
+            artist = album?.artist.orEmpty(),
+            album = album?.title.orEmpty(),
+            durationMs = state.trackDurationMs,
+            coverUrl = album?.coverUrl,
+            packageName = "com.linernotes.app",
+            trackId = track?.id?.toString(),
+            sourceApp = MediaSourceApp.CD_PLAYER
+        )
+        cdFloatingBridge.updateMetadata(metadata)
+    }
+
+    private fun syncFloatingLyricsToBridge() {
+        val state = _uiState.value
+        cdFloatingBridge.updateLyrics(
+            LyricsContentState(
+                trackEpoch = state.trackEpoch,
+                lyrics = state.alignedLyrics,
+                annotatedLines = state.lineAnnotations,
+                songStory = state.songStory,
+                isLoadingLyrics = state.isLoadingLyrics,
+                isLoadingGenius = state.isLoadingAnnotations,
+                missingTranslationNotice = state.missingTranslationNotice,
+                isRetryingTranslation = state.isRetryingTranslation
+            )
+        )
+        cdFloatingBridge.updateActiveLineIndex(state.activeLineIndex)
+        cdFloatingBridge.updateLyricOffsetMs(state.lyricOffsetMs)
+    }
 
     private fun rematchAnnotations(aligned: List<BilingualLyricLine>): Map<Int, LyricAnnotationEntity> {
         if (aligned.isEmpty() || currentTrackRawAnnotations.isEmpty()) return emptyMap()
@@ -238,10 +435,11 @@ class LyricBookletViewModel @Inject constructor(
                             lineAnnotations = if (lineMap.isNotEmpty()) lineMap else state.lineAnnotations,
                             selectedAnnotation = updatedSelected,
                             annotationLoadState = if (hasContent) {
-                                com.linernotes.app.presentation.booklet.model.AnnotationLoadState.LOADED
+                                AnnotationLoadState.LOADED
                             } else state.annotationLoadState
                         )
                     }
+                    syncFloatingLyricsToBridge()
                     if (isNotificationActive) {
                         updateMediaNotification()
                     }
@@ -253,8 +451,32 @@ class LyricBookletViewModel @Inject constructor(
     fun setAlbumId(id: String) {
         if (currentAlbumId != id) {
             currentAlbumId = id
+            lastActiveTrackId = null
+            lastAutoCheckedTrackId = null
+            lyricFetchJob?.cancel()
             loadBooklet(id)
         }
+    }
+
+    private fun sanitizeTrackForDisplay(track: TrackEntity): TrackEntity {
+        if (!aiPreferences.isDeCensorEnabled) return track
+        val hasOrigCensor = LyricSanitizer.hasCensorship(track.originalLyrics)
+        val hasTransCensor = LyricSanitizer.hasCensorship(track.translatedLyrics)
+        val hasTitleCensor = LyricSanitizer.hasCensorship(track.title)
+
+        if (hasOrigCensor || hasTransCensor || hasTitleCensor) {
+            val cleanLyrics = if (hasOrigCensor) LyricSanitizer.decensorLyrics(track.originalLyrics ?: "") else (track.originalLyrics ?: "")
+            val cleanChinese = if (hasTransCensor) LyricSanitizer.decensorChineseLyrics(track.translatedLyrics, cleanLyrics) else track.translatedLyrics
+            val cleanTitle = if (hasTitleCensor) LyricSanitizer.decensorTitle(track.title) else track.title
+
+            if (cleanTitle != track.title || cleanLyrics != track.originalLyrics || cleanChinese != track.translatedLyrics) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.updateTrackTranslation(track.id, track.translatedTitle, cleanLyrics, cleanChinese)
+                }
+                return track.copy(title = cleanTitle, originalLyrics = cleanLyrics, translatedLyrics = cleanChinese)
+            }
+        }
+        return track
     }
 
     private fun loadBooklet(id: String) {
@@ -264,55 +486,63 @@ class LyricBookletViewModel @Inject constructor(
                 if (id != currentAlbumId) return@collect
                 if (albumWithTracks != null) {
                     val rawTracks = albumWithTracks.tracks.sortedBy { it.trackNumber }
-                    val tracks = rawTracks.map { t ->
-                        val hasOrigCensor = LyricSanitizer.hasCensorship(t.originalLyrics)
-                        val hasTransCensor = LyricSanitizer.hasCensorship(t.translatedLyrics)
-                        val hasTitleCensor = LyricSanitizer.hasCensorship(t.title)
-
-                        if (hasOrigCensor || hasTransCensor || hasTitleCensor) {
-                            val cleanLyrics = if (hasOrigCensor) LyricSanitizer.decensorLyrics(t.originalLyrics ?: "") else (t.originalLyrics ?: "")
-                            val cleanChinese = if (hasTransCensor) LyricSanitizer.decensorChineseLyrics(t.translatedLyrics, cleanLyrics) else t.translatedLyrics
-                            val cleanTitle = if (hasTitleCensor) LyricSanitizer.decensorTitle(t.title) else t.title
-
-                            if (cleanTitle != t.title || cleanLyrics != t.originalLyrics || cleanChinese != t.translatedLyrics) {
-                                viewModelScope.launch(Dispatchers.IO) {
-                                    repository.updateTrackTranslation(t.id, t.translatedTitle, cleanLyrics, cleanChinese)
-                                }
-                                t.copy(title = cleanTitle, originalLyrics = cleanLyrics, translatedLyrics = cleanChinese)
-                            } else {
-                                t
-                            }
-                        } else {
-                            t
-                        }
-                    }
+                    val tracks = rawTracks.map { sanitizeTrackForDisplay(it) }
                     val safeIndex = _uiState.value.currentTrackIndex.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
                     val currentTrack = tracks.getOrNull(safeIndex)
+                    val isTrackChanged = currentTrack?.id != lastActiveTrackId
+                    if (isTrackChanged) {
+                        lastActiveTrackId = currentTrack?.id
+                        epochCounter++
+                    }
 
                     val aligned = LyricAligner.align(
                         currentTrack?.originalLyrics,
                         currentTrack?.translatedLyrics
                     )
                     val savedOffset = currentTrack?.let { lyricOffsetDao.getOffset(it.id)?.offsetMs } ?: 0L
-                    val alignedWithOffset = if (savedOffset != 0L) {
-                        aligned.map { line ->
-                            if (line.startTimeMs != null) {
-                                line.copy(startTimeMs = (line.startTimeMs + savedOffset).coerceAtLeast(0L))
-                            } else line
-                        }
-                    } else aligned
-                    val duration = computeTrackDuration(currentTrack, alignedWithOffset)
+                    val gOffset = floatingPreferences.globalOffsetMs
+                    val effectiveOffset = savedOffset + gOffset
+                    val duration = computeTrackDuration(currentTrack, aligned)
+                    val activeIdx = findActiveLineIndex(aligned, _uiState.value.currentPositionMs + effectiveOffset)
+                    val artist = albumWithTracks.album.artist
+                    val manualBinding = currentTrack?.let { aiPreferences.hasManualLyricBinding(it.title, artist) } ?: false
+                    val notice = classifyMissingTranslationNotice(
+                        lyrics = aligned,
+                        isLoadingLyrics = _uiState.value.isLoadingLyrics,
+                        targetLanguageCode = aiPreferences.targetLanguage
+                    )
 
                     _uiState.update { state ->
+                        val rematched = if (isTrackChanged) emptyMap() else rematchAnnotations(aligned)
                         state.copy(
                             isLoading = false,
+                            trackEpoch = epochCounter,
                             albumWithTracks = albumWithTracks.copy(tracks = tracks),
                             currentTrackIndex = safeIndex,
-                            alignedLyrics = alignedWithOffset,
-                            lyricOffsetMs = savedOffset,
-                            trackDurationMs = duration
+                            alignedLyrics = aligned,
+                            songOffsetMs = savedOffset,
+                            globalOffsetMs = gOffset,
+                            lyricOffsetMs = effectiveOffset,
+                            trackDurationMs = duration,
+                            activeLineIndex = activeIdx,
+                            hasManualBinding = manualBinding,
+                            missingTranslationNotice = notice,
+                            lineAnnotations = if (isTrackChanged) emptyMap() else if (rematched.isNotEmpty()) rematched else state.lineAnnotations,
+                            songStory = if (isTrackChanged) null else state.songStory
                         )
                     }
+
+                    if (isTrackChanged) {
+                        updatePlaybackClock(
+                            positionMs = _uiState.value.currentPositionMs,
+                            isPlaying = _uiState.value.isCompanionPlaying,
+                            durationMs = duration,
+                            trackEpoch = epochCounter
+                        )
+                    }
+                    syncMetadataToBridge()
+                    syncFloatingLyricsToBridge()
+
                     val trackId = currentTrack?.id
                     if (trackId != null) {
                         if (_uiState.value.lineAnnotations.isEmpty() && _uiState.value.songStory == null) {
@@ -320,19 +550,27 @@ class LyricBookletViewModel @Inject constructor(
                             val initialAnnots = annotationRepository.getAnnotations(trackId)
                             if (initialStory != null || initialAnnots.isNotEmpty()) {
                                 currentTrackRawAnnotations = initialAnnots
-                                val lineMap = LyricFragmentMatcher.matchAnnotationsToLines(alignedWithOffset, initialAnnots)
+                                val lineMap = LyricFragmentMatcher.matchAnnotationsToLines(aligned, initialAnnots)
                                 _uiState.update {
                                     it.copy(
                                         songStory = initialStory,
-                                        lineAnnotations = lineMap
+                                        lineAnnotations = lineMap,
+                                        annotationLoadState = AnnotationLoadState.LOADED
                                     )
                                 }
+                                syncFloatingLyricsToBridge()
                             }
                         }
                         if (trackId != lastLoadedAnnotationTrackId) {
                             loadAnnotationsForCurrentTrack()
                         }
+                        // Cold-start / Track 0 reliable auto-fetch without racing against selectTrack(0)
+                        if (lastAutoCheckedTrackId != trackId) {
+                            lastAutoCheckedTrackId = trackId
+                            scheduleAutoLyricsIfNeeded(currentTrack, artist, aligned)
+                        }
                     }
+
                     val otherTracks = albumWithTracks.tracks.filter { it.id != currentTrack?.id }
                     if (prefetchedAlbumId != id && otherTracks.isNotEmpty()) {
                         prefetchedAlbumId = id
@@ -346,6 +584,152 @@ class LyricBookletViewModel @Inject constructor(
                 } else {
                     _uiState.update { it.copy(isLoading = false) }
                 }
+            }
+        }
+    }
+
+    private fun scheduleAutoLyricsIfNeeded(
+        track: TrackEntity,
+        artist: String,
+        aligned: List<BilingualLyricLine>
+    ) {
+        val hasLyrics = !track.originalLyrics.isNullOrBlank()
+        val hasSynced = aligned.any { it.startTimeMs != null }
+        val notice = classifyMissingTranslationNotice(
+            lyrics = aligned,
+            isLoadingLyrics = false,
+            targetLanguageCode = aiPreferences.targetLanguage
+        )
+
+        if (!hasLyrics || (!hasSynced && track.translatedLyrics.isNullOrBlank())) {
+            lyricFetchJob?.cancel()
+            lyricFetchJob = viewModelScope.launch {
+                fetchAndPersistLyricsForTrack(
+                    track = track,
+                    artist = artist,
+                    silentIfFailed = hasLyrics
+                )
+            }
+        } else if (notice == MissingTranslationNotice.MISSING_TRANSLATION) {
+            lyricFetchJob?.cancel()
+            lyricFetchJob = viewModelScope.launch {
+                autoTranslateExistingTrack(track)
+            }
+        }
+    }
+
+    private suspend fun fetchAndPersistLyricsForTrack(
+        track: TrackEntity,
+        artist: String,
+        silentIfFailed: Boolean = false
+    ) {
+        val isCurrent = { getCurrentTrack()?.id == track.id }
+        if (isCurrent()) {
+            _uiState.update { it.copy(isLoadingLyrics = true) }
+            syncFloatingLyricsToBridge()
+        }
+        try {
+            val binding = aiPreferences.getManualLyricBinding(track.title, artist)
+            val result = if (binding != null) {
+                val source = runCatching { LyricSource.valueOf(binding.source) }.getOrNull()
+                if (source != null) {
+                    UnifiedLyricsService.fetchLyricForCandidate(
+                        candidate = LyricCandidateItem(
+                            source = source,
+                            sourceId = binding.sourceId,
+                            extraKey = binding.extraKey,
+                            title = track.title,
+                            artist = artist
+                        ),
+                        enableDeCensor = aiPreferences.isDeCensorEnabled
+                    )
+                } else null
+            } else {
+                UnifiedLyricsService.fetchLyrics(
+                    trackTitle = track.title,
+                    artistName = artist,
+                    sourcePref = aiPreferences.lyricsSource,
+                    targetDurationMs = track.durationMs ?: 0L,
+                    enableDeCensor = aiPreferences.isDeCensorEnabled
+                )
+            }
+
+            if (result != null && result.originalLyrics.isNotBlank()) {
+                val alignedCheck = LyricAligner.align(result.originalLyrics, result.translatedLyrics)
+                val needsTranslation = classifyMissingTranslationNotice(
+                    lyrics = alignedCheck,
+                    isLoadingLyrics = false,
+                    targetLanguageCode = aiPreferences.targetLanguage
+                ) == MissingTranslationNotice.MISSING_TRANSLATION
+
+                var finalTranslatedTitle = track.translatedTitle
+                var finalTranslatedLyrics = result.translatedLyrics
+
+                if (needsTranslation && (!result.isBilingual || finalTranslatedLyrics.isNullOrBlank())) {
+                    val transResult = runCatching {
+                        translationService.translateTrack(
+                            trackTitle = track.title,
+                            originalLyrics = result.originalLyrics,
+                            targetLanguageCode = aiPreferences.targetLanguage,
+                            highPriority = true
+                        )
+                    }.getOrNull()
+                    if (transResult != null && transResult.translatedLyrics.isNotBlank()) {
+                        finalTranslatedTitle = transResult.translatedTitle ?: finalTranslatedTitle
+                        finalTranslatedLyrics = transResult.translatedLyrics
+                    }
+                }
+
+                repository.updateTrackTranslation(
+                    trackId = track.id,
+                    translatedTitle = finalTranslatedTitle,
+                    originalLyrics = result.originalLyrics,
+                    translatedLyrics = finalTranslatedLyrics
+                )
+            } else if (!track.originalLyrics.isNullOrBlank()) {
+                autoTranslateExistingTrack(track)
+            } else if (!silentIfFailed && isCurrent()) {
+                _uiState.update { it.copy(userMessage = "未检索到该歌曲歌词，可尝试手动搜词") }
+            }
+        } catch (e: Exception) {
+            if (!silentIfFailed && isCurrent()) {
+                _uiState.update { it.copy(userMessage = "匹配歌词遇到问题: ${e.message}") }
+            }
+        } finally {
+            if (isCurrent()) {
+                _uiState.update { it.copy(isLoadingLyrics = false) }
+                syncFloatingLyricsToBridge()
+            }
+        }
+    }
+
+    private suspend fun autoTranslateExistingTrack(track: TrackEntity) {
+        val orig = track.originalLyrics ?: return
+        if (orig.isBlank()) return
+        val isCurrent = { getCurrentTrack()?.id == track.id }
+        if (isCurrent()) {
+            _uiState.update { it.copy(isRetryingTranslation = true) }
+            syncFloatingLyricsToBridge()
+        }
+        try {
+            val transResult = translationService.translateTrack(
+                trackTitle = track.title,
+                originalLyrics = orig,
+                targetLanguageCode = aiPreferences.targetLanguage,
+                highPriority = true
+            )
+            if (transResult.translatedLyrics.isNotBlank()) {
+                repository.updateTrackTranslation(
+                    trackId = track.id,
+                    translatedTitle = transResult.translatedTitle ?: track.translatedTitle,
+                    originalLyrics = orig,
+                    translatedLyrics = transResult.translatedLyrics
+                )
+            }
+        } finally {
+            if (isCurrent()) {
+                _uiState.update { it.copy(isRetryingTranslation = false) }
+                syncFloatingLyricsToBridge()
             }
         }
     }
@@ -364,7 +748,9 @@ class LyricBookletViewModel @Inject constructor(
     }
 
     fun toggleTraditionalMode() {
-        convertCurrentTrackTranslation(toTraditional = !_uiState.value.isTraditionalMode)
+        val target = !_uiState.value.isTraditionalMode
+        aiPreferences.isTraditionalChinese = target
+        convertCurrentTrackTranslation(toTraditional = target)
     }
 
     private fun computeTrackDuration(track: TrackEntity?, aligned: List<BilingualLyricLine>): Long {
@@ -398,31 +784,35 @@ class LyricBookletViewModel @Inject constructor(
                 userSelectedTrackIndex = index
             }
             val track = tracks[index]
-            companionAnchorTime = android.os.SystemClock.elapsedRealtime()
+            val artist = _uiState.value.albumWithTracks?.album?.artist ?: ""
+            companionAnchorTime = SystemClock.elapsedRealtime()
             companionAnchorPositionMs = 0L
 
-            val cleanLyrics = if (LyricSanitizer.hasCensorship(track.originalLyrics)) {
-                LyricSanitizer.decensorLyrics(track.originalLyrics ?: "")
-            } else (track.originalLyrics ?: "")
-            val cleanChinese = if (LyricSanitizer.hasCensorship(track.translatedLyrics)) {
-                LyricSanitizer.decensorChineseLyrics(track.translatedLyrics, cleanLyrics)
-            } else track.translatedLyrics
-
-            if (cleanLyrics != track.originalLyrics || cleanChinese != track.translatedLyrics) {
-                viewModelScope.launch(Dispatchers.IO) {
-                    repository.updateTrackTranslation(track.id, track.translatedTitle, cleanLyrics, cleanChinese)
-                }
-            }
-
-            val aligned = LyricAligner.align(cleanLyrics, cleanChinese)
-            val duration = computeTrackDuration(track, aligned)
+            val cleanTrack = sanitizeTrackForDisplay(track)
+            val aligned = LyricAligner.align(cleanTrack.originalLyrics, cleanTrack.translatedLyrics)
+            val duration = computeTrackDuration(cleanTrack, aligned)
             currentTrackRawAnnotations = emptyList()
             lastLoadedAnnotationTrackId = null
+            lastActiveTrackId = cleanTrack.id
+            lastAutoCheckedTrackId = cleanTrack.id
+            epochCounter++
+
+            val gOffset = floatingPreferences.globalOffsetMs
+            val manualBinding = aiPreferences.hasManualLyricBinding(cleanTrack.title, artist)
+            val notice = classifyMissingTranslationNotice(
+                lyrics = aligned,
+                isLoadingLyrics = false,
+                targetLanguageCode = aiPreferences.targetLanguage
+            )
+
             _uiState.update {
                 it.copy(
+                    trackEpoch = epochCounter,
                     currentTrackIndex = index,
                     alignedLyrics = aligned,
-                    lyricOffsetMs = 0L,
+                    songOffsetMs = 0L,
+                    globalOffsetMs = gOffset,
+                    lyricOffsetMs = gOffset,
                     currentPositionMs = 0L,
                     trackDurationMs = duration,
                     activeLineIndex = -1,
@@ -430,26 +820,39 @@ class LyricBookletViewModel @Inject constructor(
                     lineAnnotations = emptyMap(),
                     isCdTracklistOpen = false,
                     expandedAnnotationLineIndex = null,
-                    annotationLoadState = com.linernotes.app.presentation.booklet.model.AnnotationLoadState.LOADING
+                    hasManualBinding = manualBinding,
+                    missingTranslationNotice = notice,
+                    annotationLoadState = AnnotationLoadState.LOADING
                 )
             }
+            updatePlaybackClock(
+                positionMs = 0L,
+                isPlaying = _uiState.value.isCompanionPlaying,
+                durationMs = duration,
+                trackEpoch = epochCounter
+            )
+            syncMetadataToBridge()
+            syncFloatingLyricsToBridge()
+
             if (isNotificationActive) {
                 updateMediaNotification()
             }
+
             trackSelectionJob?.cancel()
-            startObservingTrackAnnotations(track.id, index)
+            startObservingTrackAnnotations(cleanTrack.id, index)
             trackSelectionJob = viewModelScope.launch {
-                val cachedStory = annotationRepository.getSongStory(track.id)
-                val cachedAnnotations = annotationRepository.getAnnotations(track.id)
+                val cachedStory = annotationRepository.getSongStory(cleanTrack.id)
+                val cachedAnnotations = annotationRepository.getAnnotations(cleanTrack.id)
                 if ((cachedStory != null || cachedAnnotations.isNotEmpty()) && _uiState.value.currentTrackIndex == index) {
                     currentTrackRawAnnotations = cachedAnnotations
                     val refLines = cachedAnnotations.map { it.lyricFragment }
                     val currentAligned = _uiState.value.alignedLyrics
-                    val hasAsterisks = currentAligned.any { it.original.contains('*') || (it.translation?.contains('*') == true) }
+                    val hasAsterisks = aiPreferences.isDeCensorEnabled &&
+                        currentAligned.any { it.original.contains('*') || it.translation.contains('*') }
                     val finalAligned = if (hasAsterisks && refLines.isNotEmpty()) {
-                        val reOriginal = LyricSanitizer.decensorLyrics(track.originalLyrics ?: "", refLines)
-                        val reZh = LyricSanitizer.decensorChineseLyrics(track.translatedLyrics, reOriginal)
-                        repository.updateTrackTranslation(track.id, track.translatedTitle, reOriginal, reZh)
+                        val reOriginal = LyricSanitizer.decensorLyrics(cleanTrack.originalLyrics ?: "", refLines)
+                        val reZh = LyricSanitizer.decensorChineseLyrics(cleanTrack.translatedLyrics, reOriginal)
+                        repository.updateTrackTranslation(cleanTrack.id, cleanTrack.translatedTitle, reOriginal, reZh)
                         LyricAligner.align(reOriginal, reZh)
                     } else currentAligned
 
@@ -459,38 +862,35 @@ class LyricBookletViewModel @Inject constructor(
                             alignedLyrics = finalAligned,
                             songStory = cachedStory,
                             lineAnnotations = lineMap,
-                            annotationLoadState = com.linernotes.app.presentation.booklet.model.AnnotationLoadState.LOADED
+                            annotationLoadState = AnnotationLoadState.LOADED
                         )
                     }
+                    syncFloatingLyricsToBridge()
                     if (isNotificationActive) {
                         updateMediaNotification()
                     }
                 }
 
-                val offset = lyricOffsetDao.getOffset(track.id)?.offsetMs ?: 0L
-                if (offset != 0L && _uiState.value.currentTrackIndex == index) {
-                    val baseAligned = _uiState.value.alignedLyrics
-                    val withOffset = baseAligned.map { line ->
-                        if (line.startTimeMs != null) {
-                            line.copy(startTimeMs = (line.startTimeMs + offset).coerceAtLeast(0L))
-                        } else line
-                    }
-                    val durationWithOffset = computeTrackDuration(track, withOffset)
-                    val rematched = rematchAnnotations(withOffset)
+                val savedOffset = lyricOffsetDao.getOffset(cleanTrack.id)?.offsetMs ?: 0L
+                if (savedOffset != 0L && _uiState.value.currentTrackIndex == index) {
+                    val effectiveOffset = savedOffset + floatingPreferences.globalOffsetMs
+                    val activeIdx = findActiveLineIndex(_uiState.value.alignedLyrics, _uiState.value.currentPositionMs + effectiveOffset)
                     _uiState.update {
                         it.copy(
-                            alignedLyrics = withOffset,
-                            lyricOffsetMs = offset,
-                            trackDurationMs = durationWithOffset,
-                            lineAnnotations = if (rematched.isNotEmpty()) rematched else it.lineAnnotations
+                            songOffsetMs = savedOffset,
+                            lyricOffsetMs = effectiveOffset,
+                            activeLineIndex = activeIdx
                         )
                     }
+                    cdFloatingBridge.updateLyricOffsetMs(effectiveOffset)
+                    cdFloatingBridge.updateActiveLineIndex(activeIdx)
                     if (isNotificationActive) {
                         updateMediaNotification()
                     }
                 }
             }
             loadAnnotationsForCurrentTrack()
+            scheduleAutoLyricsIfNeeded(cleanTrack, artist, aligned)
 
             // 动态切歌时按近邻优先级静默预热后续曲目的典故与翻译
             val album = _uiState.value.albumWithTracks?.album
@@ -516,7 +916,7 @@ class LyricBookletViewModel @Inject constructor(
         }
     }
 
-    private var companionJob: kotlinx.coroutines.Job? = null
+    private var companionJob: Job? = null
 
     fun toggleCompanionPlay() {
         val willPlay = !_uiState.value.isCompanionPlaying
@@ -554,7 +954,7 @@ class LyricBookletViewModel @Inject constructor(
         val activeAnnot = state.lineAnnotations[state.activeLineIndex]
 
         val lyricSnippet = activeLine?.let {
-            if (!it.translation.isNullOrBlank()) "${it.original} • ${it.translation}" else it.original
+            if (it.translation.isNotBlank()) "${it.original} • ${it.translation}" else it.original
         }
         val annotSnippet = activeAnnot?.let {
             (it.explanationTranslation ?: it.explanationText).replace("\n", " ").trim().take(60)
@@ -584,17 +984,24 @@ class LyricBookletViewModel @Inject constructor(
     private fun startCompanionInternal() {
         companionJob?.cancel()
         isNotificationActive = true
+        val startPos = _uiState.value.currentPositionMs
+        companionAnchorTime = SystemClock.elapsedRealtime()
+        companionAnchorPositionMs = startPos
         _uiState.update { it.copy(isCompanionPlaying = true) }
-        companionAnchorTime = android.os.SystemClock.elapsedRealtime()
-        companionAnchorPositionMs = _uiState.value.currentPositionMs
+        updatePlaybackClock(
+            positionMs = startPos,
+            isPlaying = true,
+            durationMs = _uiState.value.trackDurationMs,
+            trackEpoch = _uiState.value.trackEpoch
+        )
         updateMediaNotification(forcePlayingState = true)
         companionJob = viewModelScope.launch {
             while (true) {
-                kotlinx.coroutines.delay(100L)
+                delay(100L)
                 val currentState = _uiState.value
                 if (!currentState.isCompanionPlaying) break
 
-                val elapsed = android.os.SystemClock.elapsedRealtime() - companionAnchorTime
+                val elapsed = SystemClock.elapsedRealtime() - companionAnchorTime
                 val currentPos = companionAnchorPositionMs + elapsed
                 val duration = currentState.trackDurationMs.coerceAtLeast(10_000L)
 
@@ -612,13 +1019,23 @@ class LyricBookletViewModel @Inject constructor(
                                 activeLineIndex = -1
                             )
                         }
+                        updatePlaybackClock(
+                            positionMs = 0L,
+                            isPlaying = false,
+                            durationMs = currentState.trackDurationMs,
+                            trackEpoch = currentState.trackEpoch
+                        )
+                        cdFloatingBridge.updateActiveLineIndex(-1)
                         if (isNotificationActive) {
                             updateMediaNotification(forcePlayingState = false)
                         }
                         break
                     }
                 } else {
-                    val activeIdx = findActiveLineIndex(currentState.alignedLyrics, currentPos)
+                    val activeIdx = findActiveLineIndex(
+                        currentState.alignedLyrics,
+                        currentPos + currentState.lyricOffsetMs
+                    )
                     val lineChanged = activeIdx != currentState.activeLineIndex
                     _uiState.update {
                         it.copy(
@@ -626,8 +1043,11 @@ class LyricBookletViewModel @Inject constructor(
                             activeLineIndex = activeIdx
                         )
                     }
-                    if (lineChanged && isNotificationActive) {
-                        updateMediaNotification()
+                    if (lineChanged) {
+                        cdFloatingBridge.updateActiveLineIndex(activeIdx)
+                        if (isNotificationActive) {
+                            updateMediaNotification()
+                        }
                     }
                 }
             }
@@ -645,7 +1065,14 @@ class LyricBookletViewModel @Inject constructor(
     private fun pauseCompanionInternal() {
         companionJob?.cancel()
         companionJob = null
+        val curPos = _uiState.value.currentPositionMs
         _uiState.update { it.copy(isCompanionPlaying = false) }
+        updatePlaybackClock(
+            positionMs = curPos,
+            isPlaying = false,
+            durationMs = _uiState.value.trackDurationMs,
+            trackEpoch = _uiState.value.trackEpoch
+        )
         if (isNotificationActive) {
             updateMediaNotification(forcePlayingState = false)
         }
@@ -655,75 +1082,150 @@ class LyricBookletViewModel @Inject constructor(
         if (notifyCdPlayer) {
             userSeekTimestamp = System.currentTimeMillis()
         }
-        val duration = _uiState.value.trackDurationMs.coerceAtLeast(1000L)
+        val state = _uiState.value
+        val duration = state.trackDurationMs.coerceAtLeast(1000L)
         val clamped = targetMs.coerceIn(0L, duration)
-        companionAnchorTime = android.os.SystemClock.elapsedRealtime()
+        companionAnchorTime = SystemClock.elapsedRealtime()
         companionAnchorPositionMs = clamped
-        val activeIdx = findActiveLineIndex(_uiState.value.alignedLyrics, clamped)
+        val activeIdx = findActiveLineIndex(state.alignedLyrics, clamped + state.lyricOffsetMs)
         _uiState.update {
             it.copy(
                 currentPositionMs = clamped,
                 activeLineIndex = activeIdx
             )
         }
+        updatePlaybackClock(
+            positionMs = clamped,
+            isPlaying = state.isCompanionPlaying,
+            durationMs = state.trackDurationMs,
+            trackEpoch = state.trackEpoch
+        )
+        cdFloatingBridge.updateActiveLineIndex(activeIdx)
         if (isNotificationActive) {
             updateMediaNotification()
         }
-        if (notifyCdPlayer && _uiState.value.cdConnectionState == CdConnectionState.CONNECTED) {
+        if (notifyCdPlayer && state.cdConnectionState == CdConnectionState.CONNECTED) {
             shanlingBluetoothManager.seekTo((clamped / 1000).toInt())
         }
     }
 
-    fun adjustCompanionOffset(deltaMs: Long) {
+    fun adjustSongOffset(deltaMs: Long) {
         val currentTrack = getCurrentTrack()
-        val newOffset = _uiState.value.lyricOffsetMs + deltaMs
-        val currentAligned = _uiState.value.alignedLyrics
-        val reAligned = currentAligned.map { line ->
-            if (line.startTimeMs != null) {
-                line.copy(startTimeMs = (line.startTimeMs + deltaMs).coerceAtLeast(0L))
-            } else line
-        }
-        val activeIdx = findActiveLineIndex(reAligned, _uiState.value.currentPositionMs)
+        val state = _uiState.value
+        val newSongOffset = state.songOffsetMs + deltaMs
+        val effectiveOffset = newSongOffset + state.globalOffsetMs
+        val activeIdx = findActiveLineIndex(state.alignedLyrics, state.currentPositionMs + effectiveOffset)
         _uiState.update {
             it.copy(
-                lyricOffsetMs = newOffset,
-                alignedLyrics = reAligned,
+                songOffsetMs = newSongOffset,
+                lyricOffsetMs = effectiveOffset,
                 activeLineIndex = activeIdx,
-                userMessage = "时间轴已校准: ${if (newOffset >= 0) "+$newOffset" else "$newOffset"} ms"
+                userMessage = "时间轴已校准: ${if (newSongOffset >= 0) "+$newSongOffset" else "$newSongOffset"} ms"
             )
         }
+        cdFloatingBridge.updateLyricOffsetMs(effectiveOffset)
+        cdFloatingBridge.updateActiveLineIndex(activeIdx)
         if (currentTrack != null) {
             viewModelScope.launch {
-                lyricOffsetDao.saveOffset(LyricOffsetEntity(trackId = currentTrack.id, offsetMs = newOffset))
+                lyricOffsetDao.saveOffset(LyricOffsetEntity(trackId = currentTrack.id, offsetMs = newSongOffset))
             }
         }
     }
 
-    fun resetCompanionOffset() {
+    fun resetSongOffset() {
         val currentTrack = getCurrentTrack()
-        val currentOffset = _uiState.value.lyricOffsetMs
-        if (currentOffset == 0L) return
-        val deltaMs = -currentOffset
-        val currentAligned = _uiState.value.alignedLyrics
-        val reAligned = currentAligned.map { line ->
-            if (line.startTimeMs != null) {
-                line.copy(startTimeMs = (line.startTimeMs + deltaMs).coerceAtLeast(0L))
-            } else line
-        }
-        val activeIdx = findActiveLineIndex(reAligned, _uiState.value.currentPositionMs)
+        val state = _uiState.value
+        if (state.songOffsetMs == 0L) return
+        val effectiveOffset = state.globalOffsetMs
+        val activeIdx = findActiveLineIndex(state.alignedLyrics, state.currentPositionMs + effectiveOffset)
         _uiState.update {
             it.copy(
-                lyricOffsetMs = 0L,
-                alignedLyrics = reAligned,
+                songOffsetMs = 0L,
+                lyricOffsetMs = effectiveOffset,
                 activeLineIndex = activeIdx,
-                userMessage = "时间轴校准已重置为 0ms"
+                userMessage = "单曲时间轴校准已重置为 0ms"
             )
         }
+        cdFloatingBridge.updateLyricOffsetMs(effectiveOffset)
+        cdFloatingBridge.updateActiveLineIndex(activeIdx)
         if (currentTrack != null) {
             viewModelScope.launch {
                 lyricOffsetDao.deleteOffset(currentTrack.id)
             }
         }
+    }
+
+    fun adjustCompanionOffset(deltaMs: Long) {
+        adjustSongOffset(deltaMs)
+    }
+
+    fun resetCompanionOffset() {
+        resetSongOffset()
+    }
+
+    fun adjustGlobalOffset(deltaMs: Long) {
+        floatingPreferences.globalOffsetMs += deltaMs
+    }
+
+    fun resetGlobalOffset() {
+        floatingPreferences.globalOffsetMs = 0L
+    }
+
+    fun setThemeMode(themeCode: String) {
+        aiPreferences.themeMode = themeCode
+    }
+
+    fun setAmoledMode(enabled: Boolean) {
+        aiPreferences.isAmoledMode = enabled
+    }
+
+    fun setAppLanguage(langCode: String) {
+        aiPreferences.appLanguage = langCode
+    }
+
+    fun setTargetLanguage(langCode: String) {
+        aiPreferences.targetLanguage = langCode
+    }
+
+    fun setLyricsSource(sourceCode: String) {
+        aiPreferences.lyricsSource = sourceCode
+    }
+
+    fun setGeniusToken(token: String) {
+        aiPreferences.geniusToken = token.trim()
+    }
+
+    fun setDiscogsToken(token: String) {
+        aiPreferences.discogsToken = token.trim()
+    }
+
+    fun setMusixmatchToken(token: String) {
+        aiPreferences.musixmatchToken = token.trim()
+    }
+
+    fun setLyricAlignment(alignment: Int) {
+        aiPreferences.lyricAlignment = alignment
+    }
+
+    fun setLyricTextSize(size: Int) {
+        aiPreferences.lyricTextSize = size
+    }
+
+    fun setDynamicAuroraEnabled(enabled: Boolean) {
+        aiPreferences.isDynamicAuroraEnabled = enabled
+    }
+
+    fun setWordByWordEnabled(enabled: Boolean) {
+        aiPreferences.isWordByWordEnabled = enabled
+    }
+
+    fun toggleDeCensor() {
+        aiPreferences.isDeCensorEnabled = !aiPreferences.isDeCensorEnabled
+        reloadLyrics()
+    }
+
+    fun togglePlaybackControls() {
+        _uiState.update { it.copy(showPlaybackControls = !it.showPlaybackControls) }
     }
 
     fun setFuriganaMode(mode: FuriganaMode) {
@@ -758,7 +1260,7 @@ class LyricBookletViewModel @Inject constructor(
         val album = state.albumWithTracks?.album
         return LrcExporter.generateLrc(
             lines = state.alignedLyrics,
-            offsetMs = 0L, // Already applied in alignedLyrics
+            offsetMs = state.lyricOffsetMs,
             title = track?.title,
             artist = album?.artist,
             album = album?.title
@@ -795,8 +1297,9 @@ class LyricBookletViewModel @Inject constructor(
         }
 
         val isTrad = _uiState.value.isTraditionalMode ||
+            aiPreferences.isTraditionalChinese ||
             aiPreferences.targetLanguage == "zh-TW" ||
-            com.linernotes.app.core.i18n.TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage) == com.linernotes.app.core.i18n.TranslationTargetLanguage.ZH_TW ||
+            TranslationTargetLanguage.fromCode(aiPreferences.targetLanguage) == TranslationTargetLanguage.ZH_TW ||
             ChineseConverter.isTraditional(track.translatedLyrics) ||
             ChineseConverter.isTraditional(track.translatedTitle)
 
@@ -804,13 +1307,14 @@ class LyricBookletViewModel @Inject constructor(
         startObservingTrackAnnotations(track.id, index)
         loadAnnotationsJob = viewModelScope.launch {
             val hasExisting = _uiState.value.songStory != null || _uiState.value.lineAnnotations.isNotEmpty()
-            _uiState.update { 
+            _uiState.update {
                 it.copy(
-                    isLoadingAnnotations = true, 
+                    isLoadingAnnotations = true,
                     isTraditionalMode = isTrad,
-                    annotationLoadState = if (hasExisting) com.linernotes.app.presentation.booklet.model.AnnotationLoadState.LOADED else com.linernotes.app.presentation.booklet.model.AnnotationLoadState.LOADING
-                ) 
+                    annotationLoadState = if (hasExisting) AnnotationLoadState.LOADED else AnnotationLoadState.LOADING
+                )
             }
+            syncFloatingLyricsToBridge()
             val result = annotationRepository.fetchAndCacheAnnotations(track, artist, lyricTexts, forceRefresh)
             if (_uiState.value.currentTrackIndex != index) return@launch
             result.onSuccess { (story, annotations) ->
@@ -819,7 +1323,8 @@ class LyricBookletViewModel @Inject constructor(
                 val currentAligned = _uiState.value.alignedLyrics
                 val refFragments = annotations.map { it.lyricFragment }
                 val curTrack = getCurrentTrack()
-                val hasAsterisks = currentAligned.any { it.original.contains('*') || (it.translation?.contains('*') == true) }
+                val hasAsterisks = aiPreferences.isDeCensorEnabled &&
+                    currentAligned.any { it.original.contains('*') || it.translation.contains('*') }
 
                 val finalAligned = if (hasAsterisks && curTrack != null && refFragments.isNotEmpty()) {
                     val decensoredOrig = LyricSanitizer.decensorLyrics(curTrack.originalLyrics ?: "", refFragments)
@@ -843,24 +1348,26 @@ class LyricBookletViewModel @Inject constructor(
                         isLoadingAnnotations = false,
                         isTraditionalMode = isTrad,
                         annotationLoadState = if (hasContent || lineMap.isNotEmpty()) {
-                            com.linernotes.app.presentation.booklet.model.AnnotationLoadState.LOADED
+                            AnnotationLoadState.LOADED
                         } else {
-                            com.linernotes.app.presentation.booklet.model.AnnotationLoadState.EMPTY
+                            AnnotationLoadState.EMPTY
                         }
                     )
                 }
+                syncFloatingLyricsToBridge()
                 if (isNotificationActive) {
                     updateMediaNotification()
                 }
             }.onFailure {
                 lastLoadedAnnotationTrackId = null
                 val hasContent = (_uiState.value.songStory != null || _uiState.value.lineAnnotations.isNotEmpty())
-                _uiState.update { 
+                _uiState.update {
                     it.copy(
                         isLoadingAnnotations = false,
-                        annotationLoadState = if (hasContent) com.linernotes.app.presentation.booklet.model.AnnotationLoadState.LOADED else com.linernotes.app.presentation.booklet.model.AnnotationLoadState.FAILED
-                    ) 
+                        annotationLoadState = if (hasContent) AnnotationLoadState.LOADED else AnnotationLoadState.FAILED
+                    )
                 }
+                syncFloatingLyricsToBridge()
             }
         }
     }
@@ -872,9 +1379,17 @@ class LyricBookletViewModel @Inject constructor(
                 isAnnotationSheetOpen = true
             )
         }
-        if (annotation.explanationTranslation.isNullOrBlank() && !AiAnnotationCurator.isAlreadyChinese(annotation.explanationText) && !_uiState.value.isTranslatingAnnotation) {
+        if (annotation.explanationTranslation.isNullOrBlank() &&
+            !AiAnnotationCurator.isAlreadyChinese(annotation.explanationText) &&
+            !_uiState.value.isTranslatingAnnotation
+        ) {
             translateAnnotation(annotation)
         }
+    }
+
+    fun retryAnnotationTranslation() {
+        val selected = _uiState.value.selectedAnnotation ?: return
+        translateAnnotation(selected)
     }
 
     fun dismissAnnotationSheet() {
@@ -886,12 +1401,35 @@ class LyricBookletViewModel @Inject constructor(
         }
     }
 
+    fun openSongStorySheet(isOpen: Boolean) {
+        _uiState.update { it.copy(isSongStorySheetOpen = isOpen) }
+        if (isOpen) {
+            val story = _uiState.value.songStory
+            if (story != null &&
+                story.descriptionTranslation.isNullOrBlank() &&
+                !AiAnnotationCurator.isAlreadyChinese(story.descriptionPlain) &&
+                !_uiState.value.isTranslatingSongStory
+            ) {
+                translateSongStory(story)
+            }
+        }
+    }
+
+    fun retrySongStoryTranslation() {
+        val story = _uiState.value.songStory ?: return
+        translateSongStory(story)
+    }
+
     fun toggleSongStoryExpanded() {
         val willExpand = !_uiState.value.isSongStoryExpanded
-        _uiState.update { it.copy(isSongStoryExpanded = !it.isSongStoryExpanded) }
+        _uiState.update { it.copy(isSongStoryExpanded = willExpand) }
         if (willExpand) {
             val story = _uiState.value.songStory
-            if (story != null && story.descriptionTranslation.isNullOrBlank() && !AiAnnotationCurator.isAlreadyChinese(story.descriptionPlain) && !_uiState.value.isTranslatingSongStory) {
+            if (story != null &&
+                story.descriptionTranslation.isNullOrBlank() &&
+                !AiAnnotationCurator.isAlreadyChinese(story.descriptionPlain) &&
+                !_uiState.value.isTranslatingSongStory
+            ) {
                 translateSongStory(story)
             }
         }
@@ -900,30 +1438,35 @@ class LyricBookletViewModel @Inject constructor(
     fun translateAnnotation(annotation: LyricAnnotationEntity, lineIndex: Int? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(isTranslatingAnnotation = true) }
-            val updated = annotationRepository.translateAnnotation(annotation)
-            _uiState.update { state ->
-                val updatedMap = state.lineAnnotations.mapValues { (idx, v) ->
-                    val matches = if (lineIndex != null && idx == lineIndex) {
-                        true
-                    } else if (updated.id > 0L && v.id > 0L) {
-                        v.id == updated.id
-                    } else {
-                        v.lyricFragment == updated.lyricFragment && v.explanationText == updated.explanationText
+            try {
+                val updated = annotationRepository.translateAnnotation(annotation)
+                _uiState.update { state ->
+                    val updatedMap = state.lineAnnotations.mapValues { (idx, v) ->
+                        val matches = if (lineIndex != null && idx == lineIndex) {
+                            true
+                        } else if (updated.id > 0L && v.id > 0L) {
+                            v.id == updated.id
+                        } else {
+                            v.lyricFragment == updated.lyricFragment && v.explanationText == updated.explanationText
+                        }
+                        if (matches) updated else v
                     }
-                    if (matches) updated else v
+                    val isSelectedMatch = state.selectedAnnotation?.let { sel ->
+                        (updated.id > 0L && sel.id > 0L && sel.id == updated.id) ||
+                            (sel.lyricFragment == updated.lyricFragment && sel.explanationText == updated.explanationText)
+                    } ?: false
+                    state.copy(
+                        isTranslatingAnnotation = false,
+                        selectedAnnotation = if (isSelectedMatch) updated else state.selectedAnnotation,
+                        lineAnnotations = updatedMap
+                    )
                 }
-                val isSelectedMatch = state.selectedAnnotation?.let { sel ->
-                    (updated.id > 0L && sel.id > 0L && sel.id == updated.id) ||
-                    (sel.lyricFragment == updated.lyricFragment && sel.explanationText == updated.explanationText)
-                } ?: false
-                state.copy(
-                    isTranslatingAnnotation = false,
-                    selectedAnnotation = if (isSelectedMatch) updated else state.selectedAnnotation,
-                    lineAnnotations = updatedMap
-                )
-            }
-            if (isNotificationActive) {
-                updateMediaNotification()
+                syncFloatingLyricsToBridge()
+                if (isNotificationActive) {
+                    updateMediaNotification()
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isTranslatingAnnotation = false) }
             }
         }
     }
@@ -931,19 +1474,25 @@ class LyricBookletViewModel @Inject constructor(
     fun translateSongStory(story: SongStoryEntity) {
         viewModelScope.launch {
             _uiState.update { it.copy(isTranslatingSongStory = true) }
-            val updated = annotationRepository.translateSongStory(story)
-            _uiState.update {
-                it.copy(
-                    isTranslatingSongStory = false,
-                    songStory = updated
-                )
+            try {
+                val updated = annotationRepository.translateSongStory(story)
+                _uiState.update {
+                    it.copy(
+                        isTranslatingSongStory = false,
+                        songStory = updated
+                    )
+                }
+                syncFloatingLyricsToBridge()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isTranslatingSongStory = false) }
             }
         }
     }
 
     fun onLyricLineClicked(lineIndex: Int, line: BilingualLyricLine) {
         if (line.startTimeMs != null) {
-            seekCompanion(line.startTimeMs)
+            val targetPos = (line.startTimeMs - _uiState.value.lyricOffsetMs).coerceAtLeast(0L)
+            seekCompanion(targetPos)
         }
     }
 
@@ -996,14 +1545,11 @@ class LyricBookletViewModel @Inject constructor(
 
         if (isWithinLockout) {
             if (targetIndex != userSelectedTrackIndex) {
-                // CD 机光头物理寻道中（通常需 1.5~2.5 秒），严格忽略旧音轨帧上报，防止 UI 闪跳回退
                 return
             }
-            // 物理光头已到达目标曲目，若 CD 此时处于暂停状态且用户期望播放，主动唤醒 CD 伺服起播
             if (!isPlaying && userWantsPlay) {
                 shanlingBluetoothManager.play()
             }
-            // 收到新音轨确认后，仅在距用户操作满 1.5 秒后才解除保护罩，确保物理硬件稳态
             if (now - userTrackSelectionTimestamp > 1500L) {
                 userTrackSelectionTimestamp = 0L
             }
@@ -1026,7 +1572,6 @@ class LyricBookletViewModel @Inject constructor(
             startCompanionInternal()
         } else if (!isPlaying && _uiState.value.isCompanionPlaying) {
             if (userWantsPlay) {
-                // 用户期望播放但 CD 处于暂停（如机械跳轨到位瞬间），主动指令 CD 机起播并保持伴奏播放
                 shanlingBluetoothManager.play()
             } else {
                 pauseCompanionInternal()
@@ -1038,16 +1583,13 @@ class LyricBookletViewModel @Inject constructor(
         if (tracks.isEmpty()) return -1
         val physicalCdTrackNo = cdQueueIndex + 1
 
-        // 1. 0-based 物理队列位置与已排好序的曲目直接对应（首选标准 Red Book 1:1 映射）
         if (cdQueueIndex in tracks.indices && tracks[cdQueueIndex].trackNumber == physicalCdTrackNo) {
             return cdQueueIndex
         }
 
-        // 2. 匹配 TrackEntity.trackNumber 与 1-based 物理音轨号（兼容曲目乱序或不连续情况）
         val exactTrackNumberMatch = tracks.indexOfFirst { it.trackNumber == physicalCdTrackNo }
         if (exactTrackNumberMatch != -1) return exactTrackNumberMatch
 
-        // 3. 容错回退：按 0-based 列表位置直接定位
         if (cdQueueIndex in tracks.indices) return cdQueueIndex
 
         return 0
@@ -1067,7 +1609,6 @@ class LyricBookletViewModel @Inject constructor(
         if (trackIndex in tracks.indices) {
             selectTrack(trackIndex, notifyCdPlayer = true)
         } else {
-            // 未匹配唱片曲目时，直接指令 CD 机播放对应的 0-based 物理音轨索引
             val previousTrackIndex = _uiState.value.currentTrackIndex
             val delta = kotlin.math.abs(trackIndex - previousTrackIndex)
             userTrackSelectionLockoutMs = (3500L + delta * 600L).coerceAtMost(10000L)
@@ -1083,12 +1624,15 @@ class LyricBookletViewModel @Inject constructor(
     fun switchAlbum(albumId: String) {
         if (currentAlbumId != albumId) {
             currentAlbumId = albumId
+            lastActiveTrackId = null
+            lastAutoCheckedTrackId = null
+            lyricFetchJob?.cancel()
             loadBooklet(albumId)
             _uiState.update { it.copy(isCdTracklistOpen = false, isCdMatchAlbumOpen = false) }
         }
     }
 
-    fun saveAndBindMatchedAlbum(album: com.linernotes.app.data.local.entity.AlbumEntity, tracks: List<TrackEntity>) {
+    fun saveAndBindMatchedAlbum(album: AlbumEntity, tracks: List<TrackEntity>) {
         viewModelScope.launch {
             val savedTracks = repository.saveAlbum(album, tracks)
             switchAlbum(album.id)
@@ -1128,6 +1672,8 @@ class LyricBookletViewModel @Inject constructor(
         mediaNotificationManager.clear()
         CompanionPlaybackService.stop(context)
         companionJob?.cancel()
+        lyricFetchJob?.cancel()
+        candidateSearchJob?.cancel()
         shanlingBluetoothManager.disconnect()
     }
 
@@ -1181,18 +1727,192 @@ class LyricBookletViewModel @Inject constructor(
         _uiState.update { it.copy(isTranslateMenuOpen = true) }
     }
 
+    fun reloadLyrics() {
+        val currentTrack = getCurrentTrack() ?: return
+        val artist = _uiState.value.albumWithTracks?.album?.artist ?: ""
+        lyricFetchJob?.cancel()
+        lyricFetchJob = viewModelScope.launch {
+            fetchAndPersistLyricsForTrack(currentTrack, artist, silentIfFailed = false)
+        }
+    }
+
+    fun retryMissingTranslation() {
+        val currentTrack = getCurrentTrack() ?: return
+        if (currentTrack.originalLyrics.isNullOrBlank()) {
+            reloadLyrics()
+            return
+        }
+        lyricFetchJob?.cancel()
+        lyricFetchJob = viewModelScope.launch {
+            autoTranslateExistingTrack(currentTrack)
+        }
+    }
+
+    fun switchToChineseTarget() {
+        aiPreferences.targetLanguage = if (_uiState.value.isTraditionalMode) {
+            TranslationTargetLanguage.ZH_TW.code
+        } else {
+            TranslationTargetLanguage.ZH_CN.code
+        }
+        retryMissingTranslation()
+    }
+
+    fun openManualSearchSheet() {
+        val currentTrack = getCurrentTrack()
+        val artist = _uiState.value.albumWithTracks?.album?.artist ?: ""
+        val defaultQuery = "${currentTrack?.title.orEmpty()} $artist".trim()
+        val hasBinding = currentTrack != null && aiPreferences.hasManualLyricBinding(currentTrack.title, artist)
+        _uiState.update {
+            it.copy(
+                isManualSearchSheetOpen = true,
+                isSettingsOpen = false,
+                isTranslateMenuOpen = false,
+                manualSearchQuery = defaultQuery,
+                manualCandidates = emptyList(),
+                isSearchingCandidates = false,
+                candidateSearchError = null,
+                hasManualBinding = hasBinding
+            )
+        }
+        if (defaultQuery.isNotBlank()) {
+            searchManualCandidates(defaultQuery)
+        }
+    }
+
+    fun closeManualSearchSheet() {
+        candidateSearchJob?.cancel()
+        _uiState.update { it.copy(isManualSearchSheetOpen = false) }
+    }
+
+    fun searchManualCandidates(query: String) {
+        candidateSearchJob?.cancel()
+        val targetDurationMs = getCurrentTrack()?.durationMs ?: _uiState.value.trackDurationMs
+        _uiState.update {
+            it.copy(
+                manualSearchQuery = query,
+                isSearchingCandidates = true,
+                candidateSearchError = null
+            )
+        }
+        candidateSearchJob = viewModelScope.launch {
+            try {
+                val results = UnifiedLyricsService.searchLyricCandidates(
+                    query = query,
+                    targetDurationMs = targetDurationMs
+                )
+                _uiState.update {
+                    it.copy(
+                        manualCandidates = results,
+                        isSearchingCandidates = false,
+                        candidateSearchError = if (results.isEmpty()) NowPlayingMessageKeys.CANDIDATE_NOT_FOUND else null
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSearchingCandidates = false,
+                        candidateSearchError = NowPlayingMessageKeys.CANDIDATE_SEARCH_FAILED
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyManualLyricCandidate(candidate: LyricCandidateItem) {
+        if (_uiState.value.isApplyingCandidate) return
+        val currentTrack = getCurrentTrack() ?: return
+        val artist = _uiState.value.albumWithTracks?.album?.artist ?: ""
+        _uiState.update { it.copy(isApplyingCandidate = true) }
+        viewModelScope.launch {
+            var success = false
+            try {
+                val result = UnifiedLyricsService.fetchLyricForCandidate(
+                    candidate = candidate,
+                    enableDeCensor = aiPreferences.isDeCensorEnabled
+                )
+                if (result != null && result.originalLyrics.isNotBlank()) {
+                    aiPreferences.saveManualLyricBinding(
+                        title = currentTrack.title,
+                        artist = artist,
+                        source = candidate.source.name,
+                        sourceId = candidate.sourceId,
+                        extraKey = candidate.extraKey
+                    )
+                    var finalTranslatedLyrics = result.translatedLyrics
+                    var finalTranslatedTitle = currentTrack.translatedTitle
+                    val alignedCheck = LyricAligner.align(result.originalLyrics, result.translatedLyrics)
+                    val needsTranslation = classifyMissingTranslationNotice(
+                        lyrics = alignedCheck,
+                        isLoadingLyrics = false,
+                        targetLanguageCode = aiPreferences.targetLanguage
+                    ) == MissingTranslationNotice.MISSING_TRANSLATION
+
+                    if (needsTranslation && (!result.isBilingual || finalTranslatedLyrics.isNullOrBlank())) {
+                        val transResult = runCatching {
+                            translationService.translateTrack(
+                                trackTitle = currentTrack.title,
+                                originalLyrics = result.originalLyrics,
+                                targetLanguageCode = aiPreferences.targetLanguage,
+                                highPriority = true
+                            )
+                        }.getOrNull()
+                        if (transResult != null && transResult.translatedLyrics.isNotBlank()) {
+                            finalTranslatedTitle = transResult.translatedTitle ?: finalTranslatedTitle
+                            finalTranslatedLyrics = transResult.translatedLyrics
+                        }
+                    }
+
+                    repository.updateTrackTranslation(
+                        trackId = currentTrack.id,
+                        translatedTitle = finalTranslatedTitle,
+                        originalLyrics = result.originalLyrics,
+                        translatedLyrics = finalTranslatedLyrics
+                    )
+                    success = true
+                }
+            } catch (_: Exception) {
+                success = false
+            } finally {
+                _uiState.update {
+                    it.copy(
+                        isApplyingCandidate = false,
+                        isManualSearchSheetOpen = false,
+                        hasManualBinding = success || it.hasManualBinding,
+                        userMessage = if (success) NowPlayingMessageKeys.MSG_CANDIDATE_APPLIED else NowPlayingMessageKeys.MSG_CANDIDATE_FAILED
+                    )
+                }
+            }
+        }
+    }
+
+    fun resetManualLyricToAuto() {
+        val currentTrack = getCurrentTrack() ?: return
+        val artist = _uiState.value.albumWithTracks?.album?.artist ?: ""
+        aiPreferences.clearManualLyricBinding(currentTrack.title, artist)
+        _uiState.update {
+            it.copy(
+                isManualSearchSheetOpen = false,
+                hasManualBinding = false,
+                userMessage = NowPlayingMessageKeys.MSG_AUTO_MATCH_RESTORED
+            )
+        }
+        reloadLyrics()
+    }
+
     fun fetchOfficialLyricsCurrentTrack() {
         _uiState.update { it.copy(isTranslateMenuOpen = false) }
         val currentTrack = getCurrentTrack() ?: return
         val artist = _uiState.value.albumWithTracks?.album?.artist ?: ""
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isTranslating = true, userMessage = "正在检索多源官方歌词...") }
+            _uiState.update { it.copy(isTranslating = true, isLoadingLyrics = true, userMessage = "正在检索多源官方歌词...") }
             try {
-                val result = com.linernotes.app.data.remote.UnifiedLyricsService.fetchLyrics(
+                val result = UnifiedLyricsService.fetchLyrics(
                     trackTitle = currentTrack.title,
                     artistName = artist,
-                    sourcePref = aiPreferences.lyricsSource
+                    sourcePref = aiPreferences.lyricsSource,
+                    targetDurationMs = currentTrack.durationMs ?: 0L,
+                    enableDeCensor = aiPreferences.isDeCensorEnabled
                 )
                 if (result != null && result.originalLyrics.isNotBlank()) {
                     repository.updateTrackTranslation(
@@ -1202,12 +1922,13 @@ class LyricBookletViewModel @Inject constructor(
                         translatedLyrics = result.translatedLyrics
                     )
 
-                    // 若官方库仅检索到原版（无官方译文），且启用了智能回退，则自动调用翻译服务补全翻译
                     if (!result.isBilingual && aiPreferences.lyricsSource == AiPreferences.LyricsSourcePreference.AUTO_FIRST.code) {
                         _uiState.update { it.copy(userMessage = "已匹配官方原版歌词，正在自动翻译...") }
                         val transResult = translationService.translateTrack(
                             trackTitle = currentTrack.title,
-                            originalLyrics = result.originalLyrics
+                            originalLyrics = result.originalLyrics,
+                            targetLanguageCode = aiPreferences.targetLanguage,
+                            highPriority = true
                         )
                         repository.updateTrackTranslation(
                             trackId = currentTrack.id,
@@ -1215,18 +1936,19 @@ class LyricBookletViewModel @Inject constructor(
                             originalLyrics = result.originalLyrics,
                             translatedLyrics = transResult.translatedLyrics
                         )
-                        _uiState.update { it.copy(isTranslating = false, userMessage = "官方原版歌词已入库，翻译已同步补全！") }
+                        _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "官方原版歌词已入库，翻译已同步补全！") }
                     } else {
                         val msg = if (result.isBilingual) "官方双语歌词已匹配并同步入库！" else "已检索到官方原版歌词（暂无官方译文）"
-                        _uiState.update { it.copy(isTranslating = false, userMessage = msg) }
+                        _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = msg) }
                     }
                 } else {
-                    // 若官方库未搜到且启用了智能回退，则尝试翻译当前已有歌词
                     if (aiPreferences.lyricsSource == AiPreferences.LyricsSourcePreference.AUTO_FIRST.code && !currentTrack.originalLyrics.isNullOrBlank()) {
                         _uiState.update { it.copy(userMessage = "在线歌词库未检索到，正在自动回退机器翻译...") }
                         val transResult = translationService.translateTrack(
                             trackTitle = currentTrack.title,
-                            originalLyrics = currentTrack.originalLyrics
+                            originalLyrics = currentTrack.originalLyrics,
+                            targetLanguageCode = aiPreferences.targetLanguage,
+                            highPriority = true
                         )
                         repository.updateTrackTranslation(
                             trackId = currentTrack.id,
@@ -1234,13 +1956,13 @@ class LyricBookletViewModel @Inject constructor(
                             originalLyrics = currentTrack.originalLyrics,
                             translatedLyrics = transResult.translatedLyrics
                         )
-                        _uiState.update { it.copy(isTranslating = false, userMessage = "翻译完成并已保存！") }
+                        _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "翻译完成并已保存！") }
                     } else {
-                        _uiState.update { it.copy(isTranslating = false, userMessage = "未检索到该歌曲歌词，可尝试切换歌词源或手动添加") }
+                        _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "未检索到该歌曲歌词，可尝试切换歌词源或手动添加") }
                     }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isTranslating = false, userMessage = "匹配歌词遇到问题: ${e.message}") }
+                _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "匹配歌词遇到问题: ${e.message}") }
             }
         }
     }
@@ -1257,10 +1979,12 @@ class LyricBookletViewModel @Inject constructor(
             try {
                 for ((index, track) in tracks.withIndex()) {
                     _uiState.update { it.copy(userMessage = "正在检索 [${index + 1}/${tracks.size}] ${track.title}...") }
-                    val result = com.linernotes.app.data.remote.UnifiedLyricsService.fetchLyrics(
+                    val result = UnifiedLyricsService.fetchLyrics(
                         trackTitle = track.title,
                         artistName = artist,
-                        sourcePref = aiPreferences.lyricsSource
+                        sourcePref = aiPreferences.lyricsSource,
+                        targetDurationMs = track.durationMs ?: 0L,
+                        enableDeCensor = aiPreferences.isDeCensorEnabled
                     )
                     if (result != null && result.originalLyrics.isNotBlank()) {
                         repository.updateTrackTranslation(
@@ -1307,7 +2031,9 @@ class LyricBookletViewModel @Inject constructor(
             try {
                 val result = translationService.translateTrack(
                     trackTitle = currentTrack.title,
-                    originalLyrics = currentTrack.originalLyrics
+                    originalLyrics = currentTrack.originalLyrics,
+                    targetLanguageCode = aiPreferences.targetLanguage,
+                    highPriority = true
                 )
 
                 repository.updateTrackTranslation(
@@ -1325,9 +2051,10 @@ class LyricBookletViewModel @Inject constructor(
 
     fun convertCurrentTrackTranslation(toTraditional: Boolean) {
         _uiState.update { it.copy(isTranslateMenuOpen = false) }
+        aiPreferences.isTraditionalChinese = toTraditional
         val currentTrack = getCurrentTrack() ?: return
         if (currentTrack.translatedLyrics.isNullOrBlank() && currentTrack.translatedTitle.isNullOrBlank()) {
-            _uiState.update { it.copy(userMessage = "当前曲目暂无译文可转换") }
+            _uiState.update { it.copy(isTraditionalMode = toTraditional, userMessage = "当前曲目暂无译文可转换") }
             return
         }
 
@@ -1350,7 +2077,6 @@ class LyricBookletViewModel @Inject constructor(
                 translatedLyrics = newLyrics
             )
 
-            // 同步转换当前曲目的 Genius 背景故事
             val currentStory = _uiState.value.songStory
             val newStory = currentStory?.let { s ->
                 val updatedStory = s.copy(
@@ -1363,7 +2089,6 @@ class LyricBookletViewModel @Inject constructor(
                 updatedStory
             }
 
-            // 同步转换所有逐句典故与歌词翻译
             val newAnnotations = _uiState.value.lineAnnotations.mapValues { (_, annot) ->
                 val newExplTrans = if (toTraditional) ChineseConverter.toTraditional(annot.explanationTranslation) else ChineseConverter.toSimplified(annot.explanationTranslation)
                 val newLyricTrans = if (toTraditional) ChineseConverter.toTraditional(annot.lyricTranslation) else ChineseConverter.toSimplified(annot.lyricTranslation)
@@ -1385,7 +2110,7 @@ class LyricBookletViewModel @Inject constructor(
             val newSelected = currentSelected?.let { annot ->
                 newAnnotations.values.find {
                     (annot.id > 0L && it.id == annot.id) ||
-                    (it.lyricFragment == annot.lyricFragment && it.explanationText == annot.explanationText)
+                        (it.lyricFragment == annot.lyricFragment && it.explanationText == annot.explanationText)
                 } ?: annot.copy(
                     explanationTranslation = if (toTraditional) ChineseConverter.toTraditional(annot.explanationTranslation) else ChineseConverter.toSimplified(annot.explanationTranslation),
                     lyricTranslation = if (toTraditional) ChineseConverter.toTraditional(annot.lyricTranslation) else ChineseConverter.toSimplified(annot.lyricTranslation)
@@ -1404,6 +2129,7 @@ class LyricBookletViewModel @Inject constructor(
                     userMessage = if (toTraditional) "当前曲目与典故已成功转换为繁体中文" else "当前曲目与典故已成功转换为简体中文"
                 )
             }
+            syncFloatingLyricsToBridge()
         }
     }
 
@@ -1478,6 +2204,7 @@ class LyricBookletViewModel @Inject constructor(
                     userMessage = "全辑共 $convertedCount 首曲目及典故已成功转换为$targetType"
                 )
             }
+            syncFloatingLyricsToBridge()
         }
     }
 
@@ -1615,7 +2342,6 @@ class LyricBookletViewModel @Inject constructor(
                 notes = newNotes
             )
 
-            // 对齐音轨列表与持续时间
             val updatedTracks = if (detail.tracklist.isNotEmpty()) {
                 detail.tracklist.mapIndexed { idx, dTrack ->
                     val match = existingTracks.find { it.trackNumber == dTrack.trackNumber }
@@ -1639,7 +2365,6 @@ class LyricBookletViewModel @Inject constructor(
 
             repository.saveAlbum(updatedAlbum, updatedTracks)
 
-            // 导入内页扫描切片（若此前尚未导入任何内页画册）
             if (detail.bookletImageUrls.isNotEmpty()) {
                 val existingPageCount = bookletDao.getPageCount(album.id)
                 if (existingPageCount == 0) {
@@ -1688,5 +2413,45 @@ class LyricBookletViewModel @Inject constructor(
 
     fun closeDiscogsReleaseDetail() {
         _uiState.update { it.copy(selectedDiscogsDetail = null, isDiscogsDetailLoading = false) }
+    }
+
+    companion object {
+        fun classifyMissingTranslationNotice(
+            lyrics: List<BilingualLyricLine>,
+            isLoadingLyrics: Boolean,
+            targetLanguageCode: String
+        ): MissingTranslationNotice {
+            if (isLoadingLyrics || lyrics.isEmpty()) return MissingTranslationNotice.NONE
+            val singLines = lyrics.filter {
+                !it.isStanzaBreak &&
+                    it.original.isNotBlank() &&
+                    it.original.any { ch -> ch.isLetter() } &&
+                    !AiAnnotationCurator.isProductionCreditLine(it.original) &&
+                    !TranslationService.isPureVocalizationLine(it.original)
+            }
+            if (singLines.size < 2) return MissingTranslationNotice.NONE
+            if (singLines.any { it.translation.isNotBlank() && !LyricAligner.isInvalidTranslationLine(it.translation) }) {
+                return MissingTranslationNotice.NONE
+            }
+
+            val targetIso = TranslationTargetLanguage.fromCode(targetLanguageCode).fallbackIso
+            if (targetIso.startsWith("zh", ignoreCase = true)) {
+                val combined = singLines.joinToString("\n") { it.original }
+                if (AiAnnotationCurator.isAlreadyChinese(combined)) {
+                    return MissingTranslationNotice.NONE
+                }
+                return MissingTranslationNotice.MISSING_TRANSLATION
+            }
+
+            if (targetIso.startsWith("en", ignoreCase = true)) {
+                val hasNonAsciiLetters = singLines.any { line ->
+                    line.original.any { ch -> ch.code > 0x7F && ch.isLetter() }
+                }
+                if (!hasNonAsciiLetters) {
+                    return MissingTranslationNotice.TARGET_ENGLISH_ON_ENGLISH
+                }
+            }
+            return MissingTranslationNotice.MISSING_TRANSLATION
+        }
     }
 }

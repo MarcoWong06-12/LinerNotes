@@ -33,6 +33,7 @@ import coil.compose.AsyncImage
 import com.linernotes.app.core.lyric.AiAnnotationCurator
 import com.linernotes.app.core.util.ChineseConverter
 import com.linernotes.app.data.local.entity.LyricAnnotationEntity
+import com.linernotes.app.presentation.common.BilingualContentView
 import com.linernotes.app.presentation.common.BouncyButton
 import com.linernotes.app.presentation.common.BouncyIconButton
 import com.linernotes.app.presentation.common.BouncyTonalButton

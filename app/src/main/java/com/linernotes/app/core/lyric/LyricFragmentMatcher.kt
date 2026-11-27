@@ -65,7 +65,7 @@ object LyricFragmentMatcher {
             if (normFrag.length < 3) continue
 
             var bestIdx = -1
-            var bestScore = 0.65f // 设定严格匹配阈值，杜绝 4 字符通用单词（如 baby, yeah, fuck）泛滥乱匹配
+            var bestScore = 0.45f // 提高匹配容错率，适配不同歌词源之间的标点与括号细微差异
 
             for (i in normalizedLines.indices) {
                 val normLine = normalizedLines[i]
@@ -82,7 +82,11 @@ object LyricFragmentMatcher {
                 val existingScore = lineScores[bestIdx] ?: 0f
                 val existing = result[bestIdx]
                 if (existing == null || isHigherPriority(annotation, bestScore, existing, existingScore)) {
-                    result[bestIdx] = annotation
+                    val matchedTrans = lines[bestIdx].translation.takeIf { it.isNotBlank() } ?: annotation.lyricTranslation
+                    val enriched = if (matchedTrans != null && annotation.lyricTranslation.isNullOrBlank()) {
+                        annotation.copy(lyricTranslation = matchedTrans)
+                    } else annotation
+                    result[bestIdx] = enriched
                     lineScores[bestIdx] = bestScore
                 }
             }
@@ -97,7 +101,7 @@ object LyricFragmentMatcher {
             if (numFragLines > normalizedLines.size) continue
 
             var bestStartIdx = -1
-            var bestAvgScore = 0.55f
+            var bestAvgScore = 0.40f
 
             for (startIdx in 0..(normalizedLines.size - numFragLines)) {
                 var totalScore = 0f
@@ -140,7 +144,16 @@ object LyricFragmentMatcher {
                 }
 
                 if (anchorIdx >= 0 && !result.containsKey(anchorIdx)) {
-                    result[anchorIdx] = annotation
+                    val matchedTrans = lines.subList(bestStartIdx, (bestStartIdx + numFragLines).coerceAtMost(lines.size))
+                        .mapNotNull { it.translation.takeIf { t -> t.isNotBlank() } }
+                        .joinToString("\n")
+                        .takeIf { it.isNotBlank() } ?: lines[anchorIdx].translation.takeIf { it.isNotBlank() } ?: annotation.lyricTranslation
+
+                    val enriched = if (matchedTrans != null && annotation.lyricTranslation.isNullOrBlank()) {
+                        annotation.copy(lyricTranslation = matchedTrans)
+                    } else annotation
+
+                    result[anchorIdx] = enriched
                     lineScores[anchorIdx] = bestAvgScore
                 }
             }
@@ -202,6 +215,7 @@ object LyricFragmentMatcher {
         if (candidate.isVerified && !current.isVerified) return true
         if (!candidate.isVerified && current.isVerified) return false
         if (candidateScore > currentScore + 0.15f) return true
+        if (currentScore > candidateScore + 0.15f) return false
         if (candidate.votesTotal > current.votesTotal + 10) return true
         return candidateScore > currentScore
     }

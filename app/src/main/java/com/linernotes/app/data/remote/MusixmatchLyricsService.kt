@@ -21,7 +21,7 @@ object MusixmatchLyricsService {
     @Volatile
     private var cachedUserToken: String? = null
 
-    private val TIMESTAMP_LINE_REGEX = Regex("""^(\[\d{2}:\d{2}(?:\.\d{1,3})?\])(.*)$""")
+    private val TIMESTAMP_LINE_REGEX = Regex("""^(\[\d{1,2}:\d{2}(?:\.\d{1,3})?\])(.*)$""")
 
     private fun generateT(): String = UUID.randomUUID().toString().replace("-", "")
 
@@ -218,7 +218,11 @@ object MusixmatchLyricsService {
                 }
             }
 
-            val alignedPair = LyricAligner.alignLrcTimestamps(originalLyrics, translatedLyrics)
+            val alignedPair = if (originalLyrics.contains(TIMESTAMP_LINE_REGEX)) {
+                LyricAligner.alignLrcTimestamps(originalLyrics, translatedLyrics)
+            } else {
+                Pair(originalLyrics.trim(), translatedLyrics?.trim().orEmpty())
+            }
 
             OnlineLyricsResult(
                 songId = trackId,
