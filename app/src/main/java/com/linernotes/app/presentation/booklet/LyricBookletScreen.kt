@@ -82,6 +82,7 @@ import com.linernotes.app.core.playback.MediaSourceApp
 import com.linernotes.app.core.playback.TrackPlaybackState
 import com.linernotes.app.domain.model.LyricDisplayMode
 import com.linernotes.app.presentation.booklet.components.*
+import com.linernotes.app.presentation.booklet.model.AnnotationLoadState
 import com.linernotes.app.presentation.common.*
 
 @OptIn(ExperimentalMaterial3Api::class)
