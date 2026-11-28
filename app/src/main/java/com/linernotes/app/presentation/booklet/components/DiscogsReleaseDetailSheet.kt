@@ -1,5 +1,12 @@
 package com.linernotes.app.presentation.booklet.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,12 +44,7 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.linernotes.app.data.remote.DiscogsReleaseDetail
-import com.linernotes.app.presentation.common.BouncyButton
-import com.linernotes.app.presentation.common.BouncyIconButton
-import com.linernotes.app.presentation.common.BouncyTonalButton
-import com.linernotes.app.presentation.common.bouncyClickable
-import com.linernotes.app.presentation.theme.VaultBlack
-import com.linernotes.app.presentation.theme.VaultSurface
+import com.linernotes.app.presentation.common.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +52,7 @@ fun DiscogsReleaseDetailSheet(
     detail: DiscogsReleaseDetail,
     currentAlbumCover: String? = null,
     discogsToken: String = "",
+    isAmoledMode: Boolean = false,
     onApplyRelease: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -57,6 +60,9 @@ fun DiscogsReleaseDetailSheet(
     var selectedTab by remember { mutableIntStateOf(0) }
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
 
     val allImages = remember(detail, currentAlbumCover) {
         val list = mutableListOf<String>()
@@ -73,16 +79,21 @@ fun DiscogsReleaseDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
-        }
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        contentColor = textPrimary,
+        scrimColor = glassScrimColor(isDark),
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { GlassSheetDragHandle(isDark) }
     ) {
+        LockWindowRefreshRateEffect()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
                 .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
         ) {
             // 顶栏：返回/关闭与标题
             Row(
@@ -94,11 +105,13 @@ fun DiscogsReleaseDetailSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        color = glassPillColor(isDark, isAmoledMode, active = true),
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                         modifier = Modifier.size(34.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -114,34 +127,38 @@ fun DiscogsReleaseDetailSheet(
                         Text(
                             text = "实体 CD 版本详档 · Discogs",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Release #${detail.id}",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = textSecondary
                         )
                     }
                 }
 
-                BouncyIconButton(
+                GlassIconButton(
                     onClick = onDismiss,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.size(36.dp)
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 34.dp
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = textPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 
             // 核心专辑卡片：封面 + 格式徽章 + 核心发行信息
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                color = glassSurfaceColor(isDark, isAmoledMode),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -312,7 +329,7 @@ fun DiscogsReleaseDetailSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Tab 标签切换栏
+            // Tab 标签切换栏 (Liquid Glass 胶囊滑条)
             val tabs = listOf(
                 "曲目 (${detail.tracklist.size})",
                 "演职名单 (${detail.credits.size})",
@@ -320,44 +337,60 @@ fun DiscogsReleaseDetailSheet(
                 "实体图册 (${allImages.size})"
             )
 
-            ScrollableTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
-                edgePadding = 0.dp,
-                divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = {
-                            Text(
-                                text = title,
-                                fontSize = 13.sp,
-                                fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
+                    val isSelected = selectedTab == index
+                    Surface(
+                        color = glassPillColor(isDark, isAmoledMode, active = isSelected),
+                        shape = CircleShape,
+                        border = if (isSelected) {
+                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                        } else {
+                            BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
+                        },
+                        modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { selectedTab = index }
+                    ) {
+                        Text(
+                            text = title,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) textPrimary else textSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
             // Tab 内容区
-            Box(
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f)
+                    )).togetherWith(fadeOut(tween(140)))
+                },
+                label = "discogsDetailTabContent",
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            ) {
-                when (selectedTab) {
-                    0 -> TracklistTab(detail = detail)
-                    1 -> CreditsTab(credits = detail.credits)
-                    2 -> NotesAndCompaniesTab(detail = detail)
-                    3 -> ScansGalleryTab(
+            ) { tab ->
+                when (tab) {
+                    0 -> TracklistTab(detail = detail, isDark = isDark, isAmoledMode = isAmoledMode)
+                    1 -> CreditsTab(credits = detail.credits, isDark = isDark, isAmoledMode = isAmoledMode)
+                    2 -> NotesAndCompaniesTab(detail = detail, isDark = isDark, isAmoledMode = isAmoledMode)
+                    else -> ScansGalleryTab(
                         images = allImages,
                         discogsToken = discogsToken,
+                        isDark = isDark,
+                        isAmoledMode = isAmoledMode,
                         onImageClick = { previewImageUrl = it }
                     )
                 }
@@ -368,7 +401,7 @@ fun DiscogsReleaseDetailSheet(
             // 底部操作栏：选用此版本按钮
             BouncyButton(
                 onClick = { onApplyRelease(detail.id) },
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -390,9 +423,9 @@ fun DiscogsReleaseDetailSheet(
     if (previewImageUrl != null) {
         Dialog(onDismissRequest = { previewImageUrl = null }) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF141418),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                shape = RoundedCornerShape(24.dp),
+                color = glassSheetContainerColor(isDark = true, isAmoledMode = isAmoledMode),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark = true, isAmoledMode = isAmoledMode)),
                 modifier = Modifier
                     .fillMaxWidth(0.96f)
                     .wrapContentHeight()
@@ -442,10 +475,16 @@ fun DiscogsReleaseDetailSheet(
  * Tab 0: 曲目与时长列表
  */
 @Composable
-private fun TracklistTab(detail: DiscogsReleaseDetail) {
+private fun TracklistTab(
+    detail: DiscogsReleaseDetail,
+    isDark: Boolean,
+    isAmoledMode: Boolean
+) {
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
     if (detail.tracklist.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("该版本暂无曲目清单数据", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Text("该版本暂无曲目清单数据", color = textSecondary, fontSize = 13.sp)
         }
         return
     }
@@ -457,8 +496,9 @@ private fun TracklistTab(detail: DiscogsReleaseDetail) {
     ) {
         itemsIndexed(detail.tracklist) { index, track ->
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (index % 2 == 0) 0.04f else 0.015f),
+                shape = RoundedCornerShape(12.dp),
+                color = glassSurfaceColor(isDark, isAmoledMode, elevated = index % 2 == 0),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -470,14 +510,14 @@ private fun TracklistTab(detail: DiscogsReleaseDetail) {
                     Text(
                         text = track.position.ifBlank { String.format(java.util.Locale.US, "%02d", index + 1) },
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                         modifier = Modifier.width(36.dp)
                     )
 
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = textPrimary,
                         modifier = Modifier.weight(1f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -488,7 +528,7 @@ private fun TracklistTab(detail: DiscogsReleaseDetail) {
                         Text(
                             text = track.duration,
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            color = textSecondary
                         )
                     }
                 }
@@ -501,10 +541,16 @@ private fun TracklistTab(detail: DiscogsReleaseDetail) {
  * Tab 1: 演职人员制作名单 (Credits)
  */
 @Composable
-private fun CreditsTab(credits: List<com.linernotes.app.data.remote.DiscogsCreditItem>) {
+private fun CreditsTab(
+    credits: List<com.linernotes.app.data.remote.DiscogsCreditItem>,
+    isDark: Boolean,
+    isAmoledMode: Boolean
+) {
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
     if (credits.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("该版本暂无详细演职名单数据", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Text("该版本暂无详细演职名单数据", color = textSecondary, fontSize = 13.sp)
         }
         return
     }
@@ -516,8 +562,9 @@ private fun CreditsTab(credits: List<com.linernotes.app.data.remote.DiscogsCredi
     ) {
         itemsIndexed(credits) { index, item ->
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (index % 2 == 0) 0.04f else 0.015f),
+                shape = RoundedCornerShape(12.dp),
+                color = glassSurfaceColor(isDark, isAmoledMode, elevated = index % 2 == 0),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -537,7 +584,7 @@ private fun CreditsTab(credits: List<com.linernotes.app.data.remote.DiscogsCredi
                     Text(
                         text = item.name,
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = textPrimary,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(0.55f)
                     )
@@ -551,8 +598,13 @@ private fun CreditsTab(credits: List<com.linernotes.app.data.remote.DiscogsCredi
  * Tab 2: 版本附注与录音制造单位
  */
 @Composable
-private fun NotesAndCompaniesTab(detail: DiscogsReleaseDetail) {
+private fun NotesAndCompaniesTab(
+    detail: DiscogsReleaseDetail,
+    isDark: Boolean,
+    isAmoledMode: Boolean
+) {
     val scrollState = rememberScrollState()
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
 
     Column(
         modifier = Modifier
@@ -562,9 +614,9 @@ private fun NotesAndCompaniesTab(detail: DiscogsReleaseDetail) {
     ) {
         // 规格与条码明细
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            shape = RoundedCornerShape(14.dp),
+            color = glassSurfaceColor(isDark, isAmoledMode),
+            border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -597,9 +649,9 @@ private fun NotesAndCompaniesTab(detail: DiscogsReleaseDetail) {
         // 制造与录音室 (Companies / Studios)
         if (detail.companies.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(14.dp),
+                color = glassSurfaceColor(isDark, isAmoledMode),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -617,7 +669,7 @@ private fun NotesAndCompaniesTab(detail: DiscogsReleaseDetail) {
                         Text(
                             text = "• $comp",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            color = textPrimary.copy(alpha = 0.85f),
                             modifier = Modifier.padding(vertical = 2.dp)
                         )
                     }
@@ -628,9 +680,9 @@ private fun NotesAndCompaniesTab(detail: DiscogsReleaseDetail) {
         // 官方文案附注
         if (!detail.notes.isNullOrBlank()) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(14.dp),
+                color = glassSurfaceColor(isDark, isAmoledMode),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -647,7 +699,7 @@ private fun NotesAndCompaniesTab(detail: DiscogsReleaseDetail) {
                     Text(
                         text = detail.notes,
                         style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = textPrimary
                     )
                 }
             }
@@ -679,6 +731,8 @@ private fun SpecItem(label: String, value: String) {
 private fun ScansGalleryTab(
     images: List<String>,
     discogsToken: String,
+    isDark: Boolean,
+    isAmoledMode: Boolean,
     onImageClick: (String) -> Unit
 ) {
     if (images.isEmpty()) {
@@ -699,9 +753,9 @@ private fun ScansGalleryTab(
     ) {
         itemsIndexed(images) { index, imgUrl ->
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(14.dp),
+                color = glassSurfaceColor(isDark, isAmoledMode),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)

@@ -54,25 +54,13 @@ fun NowPlayingSongStorySheet(
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val isPureAmoled = isDark && isAmoledMode
 
-    // Apple Editorial & Grouped Inset 配色体系
-    val sheetBg = if (isDark) {
-        if (isPureAmoled) Color.Black else Color(0xFF121214)
-    } else Color(0xFFF2F2F7)
-
-    val cardBg = if (isDark) {
-        if (isPureAmoled) Color(0xFF0C0C0E) else Color(0xFF1C1C1E)
-    } else Color.White
-
-    val cardBorder = if (isDark) {
-        if (isPureAmoled) Color(0xFF222226) else Color.White.copy(alpha = 0.08f)
-    } else Color.Black.copy(alpha = 0.05f)
-
+    // Liquid Glass 配色体系
+    val cardBg = glassSurfaceColor(isDark, isAmoledMode)
+    val cardBorderBrush = glassBorderBrush(isDark, isAmoledMode)
     val sheetContent = if (isDark) Color.White else Color(0xFF1C1C1E)
-    val textSecondary = if (isDark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.48f)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.52f)
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
-    val handleColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.18f)
     val strings = LocalStrings.current
 
     val displayTitle = remember(story.title, isTraditional) {
@@ -85,18 +73,11 @@ fun NowPlayingSongStorySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = sheetBg,
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        scrimColor = glassScrimColor(isDark),
         contentColor = sheetContent,
         tonalElevation = 0.dp,
-        dragHandle = {
-            Surface(
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-                color = handleColor,
-                shape = CircleShape
-            ) {
-                Box(modifier = Modifier.size(width = 36.dp, height = 4.5.dp))
-            }
-        },
+        dragHandle = { GlassSheetDragHandle(isDark) },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         // 锁定 120Hz 高刷新率，消除弹窗滚动微卡顿
@@ -170,30 +151,27 @@ fun NowPlayingSongStorySheet(
                     )
                 }
 
-                Surface(
-                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .bouncyIconClickable(onClick = dismissWithAnimation)
+                GlassIconButton(
+                    onClick = dismissWithAnimation,
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 34.dp
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = strings.closeBtn,
-                            tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF1C1C1E).copy(alpha = 0.75f),
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = strings.closeBtn,
+                        tint = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1C1C1E).copy(alpha = 0.78f),
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
             }
 
             // 2. 专辑/单曲封面海报 (Hero Visual)
             if (!story.headerImageUrl.isNullOrBlank()) {
                 Surface(
-                    color = if (isDark) Color.White.copy(alpha = 0.05f) else Color(0xFFE5E5EA),
+                    color = glassSurfaceColor(isDark, isAmoledMode),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(0.5.dp, cardBorder),
+                    border = BorderStroke(0.5.dp, cardBorderBrush),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(192.dp)
@@ -235,7 +213,7 @@ fun NowPlayingSongStorySheet(
                 Surface(
                     color = cardBg,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(0.5.dp, cardBorder),
+                    border = BorderStroke(0.5.dp, cardBorderBrush),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(

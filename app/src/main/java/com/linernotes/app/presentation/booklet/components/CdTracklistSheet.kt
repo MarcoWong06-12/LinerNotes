@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -39,9 +40,7 @@ import com.linernotes.app.data.local.entity.AlbumEntity
 import com.linernotes.app.data.local.entity.TrackEntity
 import com.linernotes.app.data.remote.MetadataService
 import com.linernotes.app.data.remote.OnlineAlbumInfo
-import com.linernotes.app.presentation.common.BouncyButton
-import com.linernotes.app.presentation.common.BouncyIconButton
-import com.linernotes.app.presentation.common.bouncyClickable
+import com.linernotes.app.presentation.common.*
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -56,6 +55,7 @@ fun CdTracklistSheet(
     tracks: List<TrackEntity>,
     album: AlbumEntity?,
     shelfAlbums: List<AlbumEntity>,
+    isAmoledMode: Boolean = false,
     onSelectTrack: (trackIndex: Int) -> Unit,
     onTogglePlay: () -> Unit,
     onSwitchAlbum: (albumId: String) -> Unit,
@@ -65,20 +65,29 @@ fun CdTracklistSheet(
     val strings = LocalStrings.current
     val coroutineScope = rememberCoroutineScope()
     var isSearchSheetOpen by remember { mutableStateOf(false) }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
 
     // 计算展示的总音轨数：以 CD 上报的音轨数为准，若未上报则以本地曲目数为准
     val effectiveCount = if (totalTracks > 0) totalTracks else tracks.size.coerceAtLeast(1)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 8.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        contentColor = textPrimary,
+        scrimColor = glassScrimColor(isDark),
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { GlassSheetDragHandle(isDark) }
     ) {
+        LockWindowRefreshRateEffect()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
                 .padding(bottom = 32.dp)
         ) {
             // 1. 标题与状态栏
@@ -89,11 +98,13 @@ fun CdTracklistSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        color = glassPillColor(isDark, isAmoledMode, active = true),
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -111,37 +122,59 @@ fun CdTracklistSheet(
                             text = strings.cdTracklistTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${deviceName ?: "山灵 EC Mini"} · 共 $effectiveCount 首曲目",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                            color = textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                // 识别/匹配唱片按钮 (Gemini Pill Button)
-                BouncyButton(
-                    onClick = { isSearchSheetOpen = true },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                        contentColor = MaterialTheme.colorScheme.primary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = strings.matchCdAlbumAction,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    // 识别/匹配唱片按钮
+                    BouncyButton(
+                        onClick = { isSearchSheetOpen = true },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = strings.matchCdAlbumAction,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    GlassIconButton(
+                        onClick = onDismiss,
+                        isDark = isDark,
+                        isAmoledMode = isAmoledMode,
+                        size = 34.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.closeBtn,
+                            tint = textPrimary.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
@@ -151,8 +184,8 @@ fun CdTracklistSheet(
             if (album != null) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                    color = glassSurfaceColor(isDark, isAmoledMode),
+                    border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -213,8 +246,8 @@ fun CdTracklistSheet(
                 // 未匹配唱片时的提示卡片
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    color = glassSurfaceColor(isDark, isAmoledMode),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -238,7 +271,7 @@ fun CdTracklistSheet(
                             Text(
                                 text = "点击右上角「识别与匹配此 CD」，可自动检索匹配完整歌曲名与双语歌词。",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                color = textSecondary
                             )
                         }
                     }
@@ -267,8 +300,12 @@ fun CdTracklistSheet(
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+                        color = glassSurfaceColor(isDark, isAmoledMode, elevated = isCurrent),
+                        border = if (isCurrent) {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+                        } else {
+                            BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .bouncyClickable {
@@ -282,7 +319,7 @@ fun CdTracklistSheet(
                             // 序号徽标
                             Surface(
                                 shape = CircleShape,
-                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else glassPillColor(isDark, isAmoledMode),
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -290,7 +327,7 @@ fun CdTracklistSheet(
                                         text = String.format(Locale.getDefault(), "%02d", trackNumber),
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else textSecondary
                                     )
                                 }
                             }
@@ -303,7 +340,7 @@ fun CdTracklistSheet(
                                     text = titleText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -311,7 +348,7 @@ fun CdTracklistSheet(
                                     Text(
                                         text = transText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        color = textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -322,22 +359,25 @@ fun CdTracklistSheet(
                                 Text(
                                     text = durationText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    color = textSecondary,
                                     modifier = Modifier.padding(horizontal = 8.dp)
                                 )
                             }
 
                             // 状态图标：正在播放显示双竖线 Pause，暂停显示三角 PlayArrow。支持独立点击控制播放/暂停
                             if (isCurrent) {
-                                IconButton(
+                                GlassIconButton(
                                     onClick = onTogglePlay,
-                                    modifier = Modifier.size(28.dp)
+                                    isDark = isDark,
+                                    isAmoledMode = isAmoledMode,
+                                    isActive = cdPlaying,
+                                    size = 30.dp
                                 ) {
                                     Icon(
                                         imageVector = if (cdPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                         contentDescription = if (cdPlaying) strings.cdCompanionPause else strings.cdCompanionPlay,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -354,6 +394,7 @@ fun CdTracklistSheet(
             defaultQuery = album?.title ?: album?.artist ?: "",
             expectedTrackCount = effectiveCount,
             shelfAlbums = shelfAlbums,
+            isAmoledMode = isAmoledMode,
             onSelectShelfAlbum = { shelfAlbum ->
                 onSwitchAlbum(shelfAlbum.id)
                 isSearchSheetOpen = false
@@ -376,12 +417,14 @@ private fun CdMatchOnlineSearchDialog(
     defaultQuery: String,
     expectedTrackCount: Int,
     shelfAlbums: List<AlbumEntity>,
+    isAmoledMode: Boolean = false,
     onSelectShelfAlbum: (AlbumEntity) -> Unit,
     onSaveOnlineAlbum: (AlbumEntity, List<TrackEntity>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
     val strings = LocalStrings.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var query by remember { mutableStateOf(defaultQuery) }
     var isSearching by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<OnlineAlbumInfo>>(emptyList()) }
@@ -394,6 +437,8 @@ private fun CdMatchOnlineSearchDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        tonalElevation = 0.dp,
         title = {
             Text("匹配 CD 专辑信息", fontWeight = FontWeight.Bold)
         },
@@ -476,8 +521,12 @@ private fun CdMatchOnlineSearchDialog(
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isCountMatch) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                                border = if (isCountMatch) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
+                                color = glassSurfaceColor(isDark, isAmoledMode, elevated = isCountMatch),
+                                border = if (isCountMatch) {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                                } else {
+                                    BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .bouncyClickable {

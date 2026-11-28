@@ -132,41 +132,27 @@ fun LinerNotesSettingsSheet(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isPureAmoled = isDark && isAmoledMode
 
-    // Apple Grouped Inset 配色系统
-    val sheetBg = if (isDark) {
-        if (isPureAmoled) Color.Black else Color(0xFF121214)
-    } else Color(0xFFF2F2F7)
-
-    val cardBg = if (isDark) {
-        if (isPureAmoled) Color(0xFF0C0C0E) else Color(0xFF1C1C1E)
-    } else Color.White
+    // Liquid Glass 分组容器配色系统
+    val cardBg = glassSurfaceColor(isDark, isAmoledMode)
 
     val cardBorder = if (isDark) {
-        if (isPureAmoled) Color(0xFF222226) else Color.White.copy(alpha = 0.08f)
-    } else Color.Black.copy(alpha = 0.05f)
+        if (isPureAmoled) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.12f)
+    } else Color.Black.copy(alpha = 0.08f)
 
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
-    val textSecondary = if (isDark) Color.White.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.48f)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.54f)
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
-    val handleColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.18f)
     val accentBlue = if (isDark) Color(0xFF64B5F6) else Color(0xFF007AFF)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = sheetBg,
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
         contentColor = textPrimary,
+        scrimColor = glassScrimColor(isDark),
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Surface(
-                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
-                color = handleColor,
-                shape = CircleShape
-            ) {
-                Box(modifier = Modifier.size(width = 36.dp, height = 4.dp))
-            }
-        }
+        dragHandle = { GlassSheetDragHandle(isDark) }
     ) {
         // 锁定 120Hz 高刷新率，消除弹窗滚动微卡顿
         LockWindowRefreshRateEffect()
@@ -192,22 +178,18 @@ fun LinerNotesSettingsSheet(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 12.dp)
                 )
-                Surface(
-                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                    shape = CircleShape,
-                    border = BorderStroke(0.5.dp, cardBorder),
-                    modifier = Modifier
-                        .size(30.dp)
-                        .bouncyIconClickable(onClick = onDismiss)
+                GlassIconButton(
+                    onClick = onDismiss,
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 34.dp
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = strings.closeBtn,
-                            tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF1C1C1E).copy(alpha = 0.72f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = strings.closeBtn,
+                        tint = textPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 
@@ -224,7 +206,7 @@ fun LinerNotesSettingsSheet(
                     Surface(
                         color = cardBg,
                         shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(0.5.dp, cardBorder),
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1635,15 +1617,8 @@ private fun SettingsGroupCard(
     isPureAmoled: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cardBg = if (isDark) {
-        if (isPureAmoled) Color(0xFF0C0C0E) else Color(0xFF1C1C1E)
-    } else Color.White
-
-    val cardBorder = if (isDark) {
-        if (isPureAmoled) Color(0xFF222226) else Color.White.copy(alpha = 0.08f)
-    } else Color.Black.copy(alpha = 0.05f)
-
-    val titleColor = if (isDark) Color.White.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.48f)
+    val cardBg = glassSurfaceColor(isDark, isAmoledMode = isPureAmoled)
+    val titleColor = if (isDark) Color.White.copy(alpha = 0.52f) else Color.Black.copy(alpha = 0.52f)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!title.isNullOrBlank()) {
@@ -1660,7 +1635,7 @@ private fun SettingsGroupCard(
         Surface(
             color = cardBg,
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(0.5.dp, cardBorder),
+            border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode = isPureAmoled)),
             modifier = Modifier.fillMaxWidth()
         ) {
             // 16.dp 水平内边距同时使组内分割线保持 16.dp 左右缩进

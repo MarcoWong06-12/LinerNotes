@@ -10,12 +10,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,26 +94,40 @@ class MainActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = selectedAlbumId,
                         transitionSpec = {
+                            val slideSpec = spring<IntOffset>(
+                                dampingRatio = 0.92f,
+                                stiffness = 360f
+                            )
+                            val scaleSpec = spring<Float>(
+                                dampingRatio = 0.92f,
+                                stiffness = 360f
+                            )
                             if (targetState != null) {
-                                // Push forward into Lyric Booklet: slides in from right
+                                // Push forward into Lyric Booklet: Apple physics slide + background depth recede
                                 (slideInHorizontally(
                                     initialOffsetX = { fullWidth -> fullWidth },
-                                    animationSpec = tween(300)
+                                    animationSpec = slideSpec
                                 ) + fadeIn(animationSpec = tween(220))).togetherWith(
                                     slideOutHorizontally(
                                         targetOffsetX = { fullWidth -> -fullWidth / 4 },
-                                        animationSpec = tween(300)
+                                        animationSpec = slideSpec
+                                    ) + scaleOut(
+                                        targetScale = 0.94f,
+                                        animationSpec = scaleSpec
                                     ) + fadeOut(animationSpec = tween(180))
                                 )
                             } else {
-                                // Pop backward into CD Shelf: slides out to right
+                                // Pop backward into CD Shelf: slide out right + subtle depth restore
                                 (slideInHorizontally(
                                     initialOffsetX = { fullWidth -> -fullWidth / 4 },
-                                    animationSpec = tween(300)
+                                    animationSpec = slideSpec
+                                ) + scaleIn(
+                                    initialScale = 0.94f,
+                                    animationSpec = scaleSpec
                                 ) + fadeIn(animationSpec = tween(220))).togetherWith(
                                     slideOutHorizontally(
                                         targetOffsetX = { fullWidth -> fullWidth },
-                                        animationSpec = tween(300)
+                                        animationSpec = slideSpec
                                     ) + fadeOut(animationSpec = tween(180))
                                 )
                             }

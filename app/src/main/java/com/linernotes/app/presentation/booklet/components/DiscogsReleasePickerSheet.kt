@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DiscFull
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -35,14 +35,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.linernotes.app.data.remote.DiscogsReleaseSummary
-import com.linernotes.app.presentation.common.BouncyButton
-import com.linernotes.app.presentation.common.BouncyIconButton
-import com.linernotes.app.presentation.common.BouncyTonalButton
-import com.linernotes.app.presentation.common.bouncyClickable
-import com.linernotes.app.presentation.common.bouncyPress
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.linernotes.app.presentation.theme.VaultBlack
-import com.linernotes.app.presentation.theme.VaultSurface
+import com.linernotes.app.presentation.common.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +45,7 @@ fun DiscogsReleasePickerSheet(
     isLoading: Boolean,
     currentAlbumCover: String? = null,
     discogsToken: String = "",
+    isAmoledMode: Boolean = false,
     onSearch: (String) -> Unit,
     onSelectRelease: (Long) -> Unit,
     onViewDetail: (Long) -> Unit,
@@ -61,6 +55,9 @@ fun DiscogsReleasePickerSheet(
     var searchQuery by remember { mutableStateOf(initialQuery) }
     var selectedFilter by remember { mutableStateOf("全部") }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
 
     val filters = listOf("全部", "🇯🇵 日本版", "🇺🇸 美版", "🇪🇺 欧版", "发烧规格 (SHM/SACD)", "纸套复刻 (Mini-LP)")
 
@@ -78,16 +75,21 @@ fun DiscogsReleasePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
-        }
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        contentColor = textPrimary,
+        scrimColor = glassScrimColor(isDark),
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { GlassSheetDragHandle(isDark) }
     ) {
+        LockWindowRefreshRateEffect()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.90f)
                 .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
         ) {
             // 顶栏：标题与关闭
             Row(
@@ -97,10 +99,15 @@ fun DiscogsReleasePickerSheet(
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        color = glassPillColor(isDark, isAmoledMode, active = true),
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -116,26 +123,32 @@ fun DiscogsReleasePickerSheet(
                         Text(
                             text = "实体 CD 版本库 · Discogs",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "查找不同国家压盘、日版特典、厂牌及唱片编号",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            color = textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                BouncyIconButton(
+                GlassIconButton(
                     onClick = onDismiss,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.size(36.dp)
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 34.dp
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = textPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 
@@ -165,16 +178,18 @@ fun DiscogsReleasePickerSheet(
                 }),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                    unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f),
+                    focusedContainerColor = glassSurfaceColor(isDark, isAmoledMode),
+                    unfocusedContainerColor = glassSurfaceColor(isDark, isAmoledMode),
+                    focusedTextColor = textPrimary,
+                    unfocusedTextColor = textPrimary
                 )
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 筛选标签栏 (Filter Chips)
+            // 筛选标签栏 (Liquid Glass Filter Pills)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -182,18 +197,25 @@ fun DiscogsReleasePickerSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 filters.forEach { filter ->
-                    val chipInteractionSource = remember { MutableInteractionSource() }
-                    FilterChip(
-                        selected = selectedFilter == filter,
-                        onClick = { selectedFilter = filter },
-                        label = { Text(filter, fontSize = 12.sp) },
-                        interactionSource = chipInteractionSource,
-                        modifier = Modifier.bouncyPress(interactionSource = chipInteractionSource, pressedScale = 0.94f),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    val isSelected = selectedFilter == filter
+                    Surface(
+                        color = glassPillColor(isDark, isAmoledMode, active = isSelected),
+                        shape = CircleShape,
+                        border = if (isSelected) {
+                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                        } else {
+                            BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
+                        },
+                        modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { selectedFilter = filter }
+                    ) {
+                        Text(
+                            text = filter,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) textPrimary else textSecondary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
-                    )
+                    }
                 }
             }
 
@@ -268,6 +290,8 @@ fun DiscogsReleasePickerSheet(
                             release = release,
                             currentAlbumCover = currentAlbumCover,
                             discogsToken = discogsToken,
+                            isDark = isDark,
+                            isAmoledMode = isAmoledMode,
                             onSelect = { onSelectRelease(release.id) },
                             onViewDetail = { onViewDetail(release.id) }
                         )
@@ -283,13 +307,16 @@ private fun DiscogsReleaseCard(
     release: DiscogsReleaseSummary,
     currentAlbumCover: String?,
     discogsToken: String,
+    isDark: Boolean,
+    isAmoledMode: Boolean,
     onSelect: () -> Unit,
     onViewDetail: () -> Unit
 ) {
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        color = glassSurfaceColor(isDark, isAmoledMode),
+        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
         modifier = Modifier
             .fillMaxWidth()
             .bouncyClickable { onViewDetail() }
@@ -457,6 +484,10 @@ private fun DiscogsReleaseCard(
                 BouncyTonalButton(
                     onClick = onViewDetail,
                     shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = glassPillColor(isDark, isAmoledMode),
+                        contentColor = textPrimary
+                    ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier.height(36.dp)
                 ) {

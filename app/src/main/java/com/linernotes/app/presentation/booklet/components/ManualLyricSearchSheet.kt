@@ -75,13 +75,9 @@ fun ManualLyricSearchSheet(
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val isPureAmoled = isDark && isAmoledMode
-    val sheetBg = if (isPureAmoled) Color(0xFF0C0C0E) else (if (isDark) Color(0xFF13141B) else MaterialTheme.colorScheme.surface)
     val sheetContent = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
-    val textSecondary = if (isDark) Color.White.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurfaceVariant
-    val cardBg = if (isPureAmoled) Color(0xFF141416) else (if (isDark) Color.White.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.70f))
-    val cardBorder = if (isPureAmoled) Color(0xFF222226) else (if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f))
-    val handleColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.20f)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.60f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val cardBg = glassSurfaceColor(isDark, isAmoledMode)
 
     fun tr(str: String): String = if (isTraditional) ChineseConverter.toTraditional(str) else str
 
@@ -93,19 +89,12 @@ fun ManualLyricSearchSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = sheetBg,
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
         contentColor = sheetContent,
+        scrimColor = glassScrimColor(isDark),
         tonalElevation = 0.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Surface(
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-                color = handleColor,
-                shape = CircleShape
-            ) {
-                Box(modifier = Modifier.size(width = 38.dp, height = 4.5.dp))
-            }
-        }
+        dragHandle = { GlassSheetDragHandle(isDark) }
     ) {
         LockWindowRefreshRateEffect()
 
@@ -127,7 +116,7 @@ fun ManualLyricSearchSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = strings.searchLyricVersionTitle,
                         fontSize = 19.sp,
@@ -144,17 +133,35 @@ fun ManualLyricSearchSheet(
                     )
                 }
 
-                if (hasManualBinding) {
-                    TextButton(
-                        onClick = onResetToAutoMatch,
-                        enabled = !isApplying,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (hasManualBinding) {
+                        TextButton(
+                            onClick = onResetToAutoMatch,
+                            enabled = !isApplying,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = strings.restoreAutoMatch,
+                                fontSize = 13.sp,
+                                color = Color(0xFF1ED760),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    GlassIconButton(
+                        onClick = onDismiss,
+                        isDark = isDark,
+                        isAmoledMode = isAmoledMode,
+                        size = 34.dp
                     ) {
-                        Text(
-                            text = strings.restoreAutoMatch,
-                            fontSize = 13.sp,
-                            color = Color(0xFF1ED760),
-                            fontWeight = FontWeight.SemiBold
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.closeBtn,
+                            tint = sheetContent.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -164,7 +171,7 @@ fun ManualLyricSearchSheet(
             Surface(
                 color = cardBg,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, cardBorder),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -259,18 +266,21 @@ fun ManualLyricSearchSheet(
                     label = strings.filterAll + if (candidates.isNotEmpty()) " (${candidates.size})" else "",
                     isSelected = selectedFilterSource == null,
                     isDark = isDark,
+                    isAmoledMode = isAmoledMode,
                     onClick = { selectedFilterSource = null }
                 )
                 FilterPill(
                     label = strings.sourceBadgeNetease + if (neteaseCount > 0) " ($neteaseCount)" else "",
                     isSelected = selectedFilterSource == LyricSource.NETEASE,
                     isDark = isDark,
+                    isAmoledMode = isAmoledMode,
                     onClick = { selectedFilterSource = LyricSource.NETEASE }
                 )
                 FilterPill(
                     label = strings.sourceBadgeQq + if (qqCount > 0) " ($qqCount)" else "",
                     isSelected = selectedFilterSource == LyricSource.QQ_MUSIC,
                     isDark = isDark,
+                    isAmoledMode = isAmoledMode,
                     onClick = { selectedFilterSource = LyricSource.QQ_MUSIC }
                 )
             }
@@ -383,22 +393,20 @@ private fun FilterPill(
     label: String,
     isSelected: Boolean,
     isDark: Boolean,
+    isAmoledMode: Boolean = false,
     onClick: () -> Unit
 ) {
-    val bg = if (isSelected) {
-        if (isDark) Color.White else Color(0xFF181A20)
-    } else {
-        if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
-    }
+    val bg = glassPillColor(isDark, isAmoledMode, active = isSelected)
     val contentColor = if (isSelected) {
-        if (isDark) Color.Black else Color.White
+        if (isDark) Color.White else Color(0xFF1C1C1E)
     } else {
-        if (isDark) Color.White.copy(alpha = 0.7f) else Color.Black.copy(alpha = 0.65f)
+        if (isDark) Color.White.copy(alpha = 0.72f) else Color.Black.copy(alpha = 0.68f)
     }
 
     Surface(
         color = bg,
         shape = CircleShape,
+        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
         modifier = Modifier.bouncyClickable(pressedScale = 0.94f, onClick = onClick)
     ) {
         Text(
@@ -422,19 +430,20 @@ private fun CandidateItemCard(
     isTraditional: Boolean,
     onClick: () -> Unit
 ) {
-    val isPureAmoled = isDark && isAmoledMode
-    val cardBg = if (isPureAmoled) Color(0xFF141416) else (if (isDark) Color(0xFF1C1E2A) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+    val cardBg = glassSurfaceColor(isDark, isAmoledMode, elevated = isApplyingThis)
     val cardBorder = if (isApplyingThis) {
-        Color(0xFF1ED760).copy(alpha = 0.65f)
-    } else if (isPureAmoled) Color(0xFF222226) else (if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+        BorderStroke(1.dp, Color(0xFF1ED760).copy(alpha = 0.75f))
+    } else {
+        BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
+    }
     val textPrimary = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
-    val textSecondary = if (isDark) Color.White.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.60f) else MaterialTheme.colorScheme.onSurfaceVariant
     val strings = LocalStrings.current
 
     Surface(
         color = cardBg,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, cardBorder),
+        border = cardBorder,
         modifier = Modifier
             .fillMaxWidth()
             .bouncyClickable(

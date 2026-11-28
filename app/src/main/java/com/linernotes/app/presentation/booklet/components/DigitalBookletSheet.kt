@@ -4,6 +4,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -28,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -41,10 +49,7 @@ import coil.request.ImageRequest
 import com.linernotes.app.data.local.entity.AlbumEntity
 import com.linernotes.app.data.local.entity.BookletPageEntity
 import com.linernotes.app.data.local.entity.TrackEntity
-import com.linernotes.app.presentation.common.BouncyIconButton
-import com.linernotes.app.presentation.common.BouncyTonalButton
-import com.linernotes.app.presentation.theme.VaultBlack
-import com.linernotes.app.presentation.theme.VaultSurface
+import com.linernotes.app.presentation.common.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +57,7 @@ fun DigitalBookletSheet(
     album: AlbumEntity?,
     tracks: List<TrackEntity>,
     pages: List<BookletPageEntity>,
+    isAmoledMode: Boolean = false,
     onAddPages: (List<Uri>) -> Unit,
     onDeletePage: (Long) -> Unit,
     onOpenDiscogsPicker: (() -> Unit)? = null,
@@ -59,6 +65,9 @@ fun DigitalBookletSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) } // 0: 画册阅览, 1: 演职员表 (Credits)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)
@@ -71,102 +80,113 @@ fun DigitalBookletSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
-        }
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        contentColor = textPrimary,
+        scrimColor = glassScrimColor(isDark),
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { GlassSheetDragHandle(isDark) }
     ) {
+        LockWindowRefreshRateEffect()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
                 .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
         ) {
-            // 顶栏：标题与 Tab 切换
+            // 顶栏：标题与关闭按钮
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = "实体 CD 内页画册 & 演职员表",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = album?.title ?: "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        color = textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                BouncyIconButton(
+                GlassIconButton(
                     onClick = onDismiss,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.size(36.dp)
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 34.dp
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = textPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 
-            // Tab 切换：内页画册 / 演职员鸣谢
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.Transparent,
-                divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)) }
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Book, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("原版画册 (${if (pages.isEmpty()) "封套" else "${pages.size}P"})")
-                        }
-                    }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("演职人员 Credits")
-                        }
-                    }
-                )
-            }
+            // Tab 切换：Liquid Glass 分段控制器
+            AppleSegmentedControl(
+                items = listOf(
+                    0 to "原版画册 (${if (pages.isEmpty()) "封套" else "${pages.size}P"})",
+                    1 to "演职人员 Credits"
+                ),
+                selectedItem = selectedTab,
+                onItemSelected = { selectedTab = it },
+                isDark = isDark,
+                height = 36.dp,
+                fontSize = 12.5.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            when (selectedTab) {
-                0 -> {
-                    // 内页画册模式 (Page-curl Book Viewer)
-                    BookletPagesViewer(
-                        album = album,
-                        pages = pages,
-                        onAddMore = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        onDeletePage = onDeletePage
-                    )
-                }
-                1 -> {
-                    // 演职员鸣谢滚动列表 (Credits Roll)
-                    BookletCreditsRoll(
-                        album = album,
-                        tracks = tracks,
-                        onOpenDiscogsPicker = onOpenDiscogsPicker
-                    )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f)
+                    )).togetherWith(fadeOut(tween(140)))
+                },
+                label = "digitalBookletTabContent",
+                modifier = Modifier.weight(1f)
+            ) { tab ->
+                when (tab) {
+                    0 -> {
+                        // 内页画册模式 (Page-curl Book Viewer)
+                        BookletPagesViewer(
+                            album = album,
+                            pages = pages,
+                            isDark = isDark,
+                            isAmoledMode = isAmoledMode,
+                            onAddMore = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            onDeletePage = onDeletePage
+                        )
+                    }
+                    else -> {
+                        // 演职员鸣谢滚动列表 (Credits Roll)
+                        BookletCreditsRoll(
+                            album = album,
+                            tracks = tracks,
+                            isDark = isDark,
+                            isAmoledMode = isAmoledMode,
+                            onOpenDiscogsPicker = onOpenDiscogsPicker
+                        )
+                    }
                 }
             }
         }
@@ -180,9 +200,13 @@ fun DigitalBookletSheet(
 private fun BookletPagesViewer(
     album: AlbumEntity?,
     pages: List<BookletPageEntity>,
+    isDark: Boolean,
+    isAmoledMode: Boolean,
     onAddMore: () -> Unit,
     onDeletePage: (Long) -> Unit
 ) {
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
     val displayPages = remember(pages, album?.coverUrl) {
         if (pages.isEmpty() && !album?.coverUrl.isNullOrBlank()) {
             listOf(BookletPageEntity(id = -1, albumId = album?.id ?: "", pageNumber = 1, imagePath = album!!.coverUrl, pageType = "COVER_FRONT"))
@@ -207,18 +231,18 @@ private fun BookletPagesViewer(
                 Text(
                     text = "暂无实体画册扫描件",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = textPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "导入 CD 内页展开折页、写真集或封底扫描件",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = textSecondary
                 )
                 Spacer(modifier = Modifier.height(20.dp))
-                Button(
+                BouncyButton(
                     onClick = onAddMore,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -244,10 +268,9 @@ private fun BookletPagesViewer(
             ) { pageIndex ->
                 val page = displayPages[pageIndex]
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    shadowElevation = 12.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    color = glassSurfaceColor(isDark, isAmoledMode),
+                    border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -275,22 +298,23 @@ private fun BookletPagesViewer(
                                     else -> "P.${pageIndex + 1}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = Color.White.copy(alpha = 0.90f),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
 
                         // 删除自定义页面按钮 (仅限用户自己导入的非默认封面页)
                         if (page.id > 0) {
-                            IconButton(
+                            GlassIconButton(
                                 onClick = { onDeletePage(page.id) },
+                                isDark = true,
+                                isAmoledMode = isAmoledMode,
+                                size = 32.dp,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(8.dp)
-                                    .size(32.dp)
-                                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -308,20 +332,25 @@ private fun BookletPagesViewer(
                 // 页码胶囊
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    color = glassPillColor(isDark, isAmoledMode),
+                    border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
                 ) {
                     Text(
                         text = "${pagerState.currentPage + 1} / ${displayPages.size}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                        color = textPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                     )
                 }
 
                 // 导入更多内页按钮
                 BouncyTonalButton(
                     onClick = onAddMore,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = glassPillColor(isDark, isAmoledMode),
+                        contentColor = textPrimary
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -340,9 +369,13 @@ private fun BookletPagesViewer(
 private fun BookletCreditsRoll(
     album: AlbumEntity?,
     tracks: List<TrackEntity>,
+    isDark: Boolean,
+    isAmoledMode: Boolean,
     onOpenDiscogsPicker: (() -> Unit)? = null
 ) {
     val scrollState = rememberScrollState()
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
 
     Column(
         modifier = Modifier
@@ -353,8 +386,8 @@ private fun BookletCreditsRoll(
         // 实体唱片规格与厂牌卡片
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            color = glassSurfaceColor(isDark, isAmoledMode),
+            border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -375,6 +408,11 @@ private fun BookletCreditsRoll(
                     if (onOpenDiscogsPicker != null) {
                         BouncyTonalButton(
                             onClick = onOpenDiscogsPicker,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = glassPillColor(isDark, isAmoledMode),
+                                contentColor = textPrimary
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(28.dp)
                         ) {
@@ -406,8 +444,8 @@ private fun BookletCreditsRoll(
         if (!album?.notes.isNullOrBlank()) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                color = glassSurfaceColor(isDark, isAmoledMode),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -424,7 +462,7 @@ private fun BookletCreditsRoll(
                     Text(
                         text = album.notes!!,
                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = textPrimary
                     )
                 }
             }
@@ -445,7 +483,8 @@ private fun BookletCreditsRoll(
         tracks.forEachIndexed { index, track ->
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (index % 2 == 0) 0.04f else 0.015f),
+                color = glassSurfaceColor(isDark, isAmoledMode, elevated = index % 2 == 0),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -457,20 +496,20 @@ private fun BookletCreditsRoll(
                     Text(
                         text = String.format(java.util.Locale.US, "%02d", track.trackNumber.takeIf { it > 0 } ?: (index + 1)),
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                         modifier = Modifier.width(32.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = textPrimary
                         )
                         if (!track.translatedTitle.isNullOrBlank()) {
                             Text(
                                 text = track.translatedTitle!!,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = textSecondary
                             )
                         }
                     }
@@ -479,7 +518,7 @@ private fun BookletCreditsRoll(
                         Text(
                             text = String.format(java.util.Locale.US, "%02d:%02d", totalSec / 60, totalSec % 60),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            color = textSecondary
                         )
                     }
                 }

@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -15,8 +17,25 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -26,28 +45,43 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.presentation.booklet.components.LinerNotesSettingsSheet
-import com.linernotes.app.presentation.common.BouncyIconButton
+import com.linernotes.app.presentation.common.GlassIconButton
 import com.linernotes.app.presentation.common.LockWindowRefreshRateEffect
+import com.linernotes.app.presentation.common.bouncyIconClickable
+import com.linernotes.app.presentation.common.glassBorderBrush
+import com.linernotes.app.presentation.common.glassPillColor
+import com.linernotes.app.presentation.common.glassSurfaceColor
 import com.linernotes.app.presentation.shelf.components.AddCdBottomSheet
 import com.linernotes.app.presentation.shelf.components.CdCard
 import com.linernotes.app.presentation.shelf.components.EmptyShelfState
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CdShelfScreen(
     onNavigateToBooklet: (albumId: String) -> Unit,
@@ -56,8 +90,10 @@ fun CdShelfScreen(
     LockWindowRefreshRateEffect()
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val strings = com.linernotes.app.core.i18n.LocalStrings.current
+    val isAmoledMode by viewModel.aiPreferences.isAmoledModeFlow.collectAsStateWithLifecycle()
+    val strings = LocalStrings.current
     val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
     val searchFocusRequester = remember { FocusRequester() }
 
@@ -89,95 +125,285 @@ fun CdShelfScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    AnimatedContent(
-                        targetState = state.isSearchActive,
-                        transitionSpec = {
-                            (fadeIn(animationSpec = tween(220, delayMillis = 40)) +
-                                scaleIn(initialScale = 0.94f, animationSpec = tween(220)))
-                                .togetherWith(fadeOut(animationSpec = tween(160)))
-                        },
-                        label = "shelfTopBarAnimation"
-                    ) { isSearching ->
-                        if (isSearching) {
+    val isModalOpen = state.isAddSheetOpen || state.isSettingsOpen
+    val backdropScale by animateFloatAsState(
+        targetValue = if (isModalOpen) 0.96f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+        label = "shelfBackdropScale"
+    )
+    val backdropAlpha by animateFloatAsState(
+        targetValue = if (isModalOpen) 0.88f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+        label = "shelfBackdropAlpha"
+    )
+
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val headerClearance = statusBarTop + 68.dp
+
+    val baseBg = MaterialTheme.colorScheme.background
+    val backdropModifier = if (isDark && isAmoledMode) {
+        Modifier.background(Color.Black)
+    } else if (isDark) {
+        Modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF151722),
+                    Color(0xFF101118),
+                    baseBg
+                )
+            )
+        )
+    } else {
+        Modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFFAFAFD),
+                    Color(0xFFF3F4F9),
+                    baseBg
+                )
+            )
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(backdropModifier)
+    ) {
+        // Subtle warm stage highlight behind top edge (hidden in AMOLED pure black)
+        if (!(isDark && isAmoledMode)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.08f else 0.055f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
+
+        // Main shelf content with iOS-style depth recede when modal sheets open
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = backdropScale
+                    scaleY = backdropScale
+                    alpha = backdropAlpha
+                }
+        ) {
+            if (state.albums.isEmpty() && !state.isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = headerClearance, bottom = navBarBottom),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyShelfState(isAmoledMode = isAmoledMode)
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 160.dp),
+                    contentPadding = PaddingValues(
+                        start = 10.dp,
+                        end = 10.dp,
+                        top = headerClearance,
+                        bottom = navBarBottom + 18.dp
+                    ),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (state.albums.isNotEmpty()) {
+                        item(
+                            key = "shelf_count_pill",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(42.dp)
-                                    .background(
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                        CircleShape
-                                    )
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
-                                    .padding(horizontal = 14.dp)
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                BasicTextField(
-                                    value = state.searchQuery,
-                                    onValueChange = { viewModel.onSearchQueryChange(it) },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = 14.sp
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .focusRequester(searchFocusRequester),
-                                    decorationBox = { innerTextField ->
-                                        Box(
-                                            contentAlignment = Alignment.CenterStart,
-                                            modifier = Modifier.fillMaxHeight()
-                                        ) {
-                                            if (state.searchQuery.isEmpty()) {
-                                                Text(
-                                                    strings.searchPlaceholder,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            innerTextField()
-                                        }
-                                    }
-                                )
-                                if (state.searchQuery.isNotEmpty()) {
-                                    BouncyIconButton(
-                                        onClick = { viewModel.onSearchQueryChange("") },
-                                        shape = CircleShape,
-                                        colors = IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = Color.Transparent,
-                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        modifier = Modifier.size(24.dp)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = glassPillColor(isDark = isDark, isAmoledMode = isAmoledMode),
+                                    border = BorderStroke(0.5.dp, glassBorderBrush(isDark = isDark, isAmoledMode = isAmoledMode))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            Icons.Default.Close,
-                                            contentDescription = "Clear",
-                                            modifier = Modifier.size(14.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        val countLabel = if (state.searchQuery.isNotBlank()) {
+                                            String.format(strings.shelfSearchResultCount, state.albums.size)
+                                        } else {
+                                            String.format(strings.shelfCollectionCount, state.albums.size)
+                                        }
+                                        Text(
+                                            text = countLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                letterSpacing = 0.3.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
                             }
-                        } else {
-                            Text(
-                                text = strings.shelfTitle,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                            )
                         }
                     }
-                },
-                actions = {
+
+                    items(state.albums, key = { it.id }) { album ->
+                        CdCard(
+                            album = album,
+                            onClick = { onNavigateToBooklet(album.id) },
+                            onViewBooklet = { onNavigateToBooklet(album.id) },
+                            onRemove = { viewModel.removeAlbum(album.id) },
+                            isAmoledMode = isAmoledMode,
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(220),
+                                placementSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Edge-to-edge floating translucent Liquid Glass header
+        val headerScrimColor = when {
+            isDark && isAmoledMode -> Color.Black
+            isDark -> Color(0xFF12141D)
+            else -> Color(0xFFF6F7FB)
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to headerScrimColor.copy(alpha = 0.94f),
+                        0.68f to headerScrimColor.copy(alpha = 0.78f),
+                        1.0f to Color.Transparent
+                    )
+                )
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                AnimatedContent(
+                    targetState = state.isSearchActive,
+                    transitionSpec = {
+                        (fadeIn(animationSpec = tween(220, delayMillis = 30)) +
+                            scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+                            )).togetherWith(fadeOut(animationSpec = tween(150)))
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "shelfHeaderAnimation"
+                ) { isSearching ->
+                    if (isSearching) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .background(
+                                    glassSurfaceColor(isDark = isDark, isAmoledMode = isAmoledMode, elevated = true),
+                                    CircleShape
+                                )
+                                .border(
+                                    BorderStroke(0.5.dp, glassBorderBrush(isDark = isDark, isAmoledMode = isAmoledMode)),
+                                    CircleShape
+                                )
+                                .padding(horizontal = 14.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            BasicTextField(
+                                value = state.searchQuery,
+                                onValueChange = { viewModel.onSearchQueryChange(it) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(searchFocusRequester),
+                                decorationBox = { innerTextField ->
+                                    Box(
+                                        contentAlignment = Alignment.CenterStart,
+                                        modifier = Modifier.fillMaxHeight()
+                                    ) {
+                                        if (state.searchQuery.isEmpty()) {
+                                            Text(
+                                                text = strings.searchPlaceholder,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                maxLines = 1
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                }
+                            )
+                            if (state.searchQuery.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .bouncyIconClickable { viewModel.onSearchQueryChange("") },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Clear",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = strings.shelfTitle,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     AnimatedContent(
                         targetState = state.isSearchActive,
                         transitionSpec = {
@@ -186,146 +412,76 @@ fun CdShelfScreen(
                         label = "searchActionButtonAnimation"
                     ) { isSearching ->
                         if (isSearching) {
-                            BouncyIconButton(
+                            GlassIconButton(
                                 onClick = { viewModel.setSearchActive(false) },
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                modifier = Modifier.padding(end = 4.dp).size(38.dp)
+                                isDark = isDark,
+                                isAmoledMode = isAmoledMode
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = strings.closeSearch, modifier = Modifier.size(20.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = strings.closeSearch,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
                             }
                         } else {
-                            BouncyIconButton(
+                            GlassIconButton(
                                 onClick = { viewModel.setSearchActive(true) },
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    contentColor = MaterialTheme.colorScheme.onSurface
-                                ),
-                                modifier = Modifier.size(38.dp)
+                                isDark = isDark,
+                                isAmoledMode = isAmoledMode
                             ) {
-                                Icon(Icons.Default.Search, contentDescription = strings.searchCd, modifier = Modifier.size(20.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = strings.searchCd,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
                             }
                         }
                     }
 
                     AnimatedVisibility(
                         visible = !state.isSearchActive,
-                        enter = fadeIn(tween(150)) + expandHorizontally(),
-                        exit = fadeOut(tween(100)) + shrinkHorizontally()
+                        enter = fadeIn(tween(180)) + expandHorizontally(
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+                        ),
+                        exit = fadeOut(tween(120)) + shrinkHorizontally(
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 450f)
+                        )
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
 
-                            BouncyIconButton(
+                            GlassIconButton(
                                 onClick = { viewModel.setSettingsOpen(true) },
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.size(38.dp)
+                                isDark = isDark,
+                                isAmoledMode = isAmoledMode
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Settings,
                                     contentDescription = strings.settingsTitle,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
 
-                            BouncyIconButton(
+                            GlassIconButton(
                                 onClick = { viewModel.setAddSheetOpen(true) },
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ),
-                                modifier = Modifier.padding(end = 8.dp).size(38.dp)
+                                isDark = isDark,
+                                isAmoledMode = isAmoledMode,
+                                isActive = true,
+                                activeContainerColor = MaterialTheme.colorScheme.primary
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = strings.addAlbumTooltip,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (state.albums.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            val countLabel = if (state.searchQuery.isNotBlank()) {
-                                String.format(strings.shelfSearchResultCount, state.albums.size)
-                            } else {
-                                String.format(strings.shelfCollectionCount, state.albums.size)
-                            }
-                            Text(
-                                text = countLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    letterSpacing = 0.3.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (state.albums.isEmpty() && !state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyShelfState()
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 160.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(state.albums, key = { it.id }) { album ->
-                        CdCard(
-                            album = album,
-                            onClick = { onNavigateToBooklet(album.id) },
-                            onViewBooklet = { onNavigateToBooklet(album.id) },
-                            onRemove = { viewModel.removeAlbum(album.id) }
-                        )
                     }
                 }
             }
@@ -337,13 +493,13 @@ fun CdShelfScreen(
             onDismiss = { viewModel.setAddSheetOpen(false) },
             onSaveAlbum = { album, tracks ->
                 viewModel.saveNewAlbum(album, tracks)
-            }
+            },
+            isAmoledMode = isAmoledMode
         )
     }
 
     if (state.isSettingsOpen) {
         val themeMode by viewModel.aiPreferences.themeModeFlow.collectAsStateWithLifecycle()
-        val isAmoledMode by viewModel.aiPreferences.isAmoledModeFlow.collectAsStateWithLifecycle()
         val appLanguage by viewModel.aiPreferences.appLanguageFlow.collectAsStateWithLifecycle()
         val targetLanguage by viewModel.aiPreferences.targetLanguageFlow.collectAsStateWithLifecycle()
         val lyricsSource by viewModel.aiPreferences.lyricsSourceFlow.collectAsStateWithLifecycle()

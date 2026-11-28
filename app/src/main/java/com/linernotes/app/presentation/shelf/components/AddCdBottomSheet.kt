@@ -3,8 +3,23 @@ package com.linernotes.app.presentation.shelf.components
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -12,14 +27,32 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -28,10 +61,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.data.local.entity.AlbumEntity
 import com.linernotes.app.data.local.entity.TrackEntity
 import com.linernotes.app.data.remote.MetadataService
 import com.linernotes.app.data.remote.OnlineAlbumInfo
+import com.linernotes.app.presentation.common.AppleSegmentedControl
+import com.linernotes.app.presentation.common.BouncyButton
+import com.linernotes.app.presentation.common.BouncyTonalButton
+import com.linernotes.app.presentation.common.GlassIconButton
+import com.linernotes.app.presentation.common.GlassSheetDragHandle
+import com.linernotes.app.presentation.common.LockWindowRefreshRateEffect
+import com.linernotes.app.presentation.common.bouncyClickable
+import com.linernotes.app.presentation.common.glassBorderBrush
+import com.linernotes.app.presentation.common.glassPillColor
+import com.linernotes.app.presentation.common.glassScrimColor
+import com.linernotes.app.presentation.common.glassSheetContainerColor
+import com.linernotes.app.presentation.common.glassSurfaceColor
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -39,10 +85,12 @@ import java.util.UUID
 @Composable
 fun AddCdBottomSheet(
     onDismiss: () -> Unit,
-    onSaveAlbum: (AlbumEntity, List<TrackEntity>) -> Unit
+    onSaveAlbum: (AlbumEntity, List<TrackEntity>) -> Unit,
+    isAmoledMode: Boolean = false
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val strings = com.linernotes.app.core.i18n.LocalStrings.current
+    val strings = LocalStrings.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var selectedTab by remember { mutableIntStateOf(0) }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -99,203 +147,278 @@ fun AddCdBottomSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = glassSheetContainerColor(isDark = isDark, isAmoledMode = isAmoledMode),
+        scrimColor = glassScrimColor(isDark = isDark),
+        dragHandle = { GlassSheetDragHandle(isDark = isDark) },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        tonalElevation = 0.dp
+    ) {
+        LockWindowRefreshRateEffect()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                text = strings.addAlbumTitle,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text(strings.tabOnlineSearch) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.addAlbumTitle,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text(strings.tabManualEntry) }
-                )
+                GlassIconButton(
+                    onClick = onDismiss,
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 34.dp
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = strings.cancel,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            if (selectedTab == 0) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    label = { Text(strings.searchAlbumLabel) },
-                    placeholder = { Text(strings.searchAlbumPlaceholder) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { performSearch() }),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = performSearch,
-                            enabled = searchQuery.isNotBlank() && !isSearching
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = "Search")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+            AppleSegmentedControl(
+                items = listOf(
+                    0 to strings.tabOnlineSearch,
+                    1 to strings.tabManualEntry
+                ),
+                selectedItem = selectedTab,
+                onItemSelected = { selectedTab = it },
+                isDark = isDark,
+                height = 36.dp
+            )
 
-                if (isSearching) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = strings.searchingOnline,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+            Spacer(modifier = Modifier.height(14.dp))
+
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(200)) +
+                        scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 450f)
+                        )).togetherWith(fadeOut(animationSpec = tween(140)))
+                },
+                label = "addCdTabContent"
+            ) { tab ->
+                if (tab == 0) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text(strings.searchAlbumLabel) },
+                            placeholder = { Text(strings.searchAlbumPlaceholder) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { performSearch() }),
+                            trailingIcon = {
+                                GlassIconButton(
+                                    onClick = performSearch,
+                                    isDark = isDark,
+                                    isAmoledMode = isAmoledMode,
+                                    enabled = searchQuery.isNotBlank() && !isSearching,
+                                    size = 32.dp,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = strings.searchCd,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                    }
-                }
 
-                if (searchError != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = searchError!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                // 搜索候选结果列表（可点击挑选）
-                if (searchResults.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = strings.searchResultsTitle,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        searchResults.forEach { candidate ->
-                            val isSelected = selectedCandidate?.collectionId == candidate.collectionId &&
-                                    selectedCandidate?.source == candidate.source
-
-                            Card(
-                                onClick = {
-                                    selectedCandidate = candidate
-                                    title = candidate.title
-                                    artist = candidate.artist
-                                    releaseYear = candidate.releaseYear
-                                    coverUrl = candidate.coverUrl
-                                    matchedCollectionId = candidate.collectionId
-                                    selectedSource = candidate.source
-                                    if (candidate.title.equals("Abbey Road", ignoreCase = true)) {
-                                        translatedTitle = "修道院之路"
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                    }
-                                ),
-                                border = if (isSelected) {
-                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                } else null,
+                        if (isSearching) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(LocalContext.current)
-                                            .data(candidate.coverUrl)
-                                            .crossfade(true)
-                                            .build(),
-                                        contentDescription = candidate.title,
-                                        contentScale = ContentScale.Crop,
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = strings.searchingOnline,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        if (searchError != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = searchError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        // 搜索候选结果列表（可点击挑选）
+                        if (searchResults.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = strings.searchResultsTitle,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                searchResults.forEach { candidate ->
+                                    val isSelected = selectedCandidate?.collectionId == candidate.collectionId &&
+                                        selectedCandidate?.source == candidate.source
+
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = glassSurfaceColor(
+                                            isDark = isDark,
+                                            isAmoledMode = isAmoledMode,
+                                            elevated = isSelected
+                                        ),
+                                        border = if (isSelected) {
+                                            BorderStroke(1.2.dp, SolidColor(MaterialTheme.colorScheme.primary))
+                                        } else {
+                                            BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
+                                        },
                                         modifier = Modifier
-                                            .size(54.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .bouncyClickable(pressedScale = 0.975f) {
+                                                selectedCandidate = candidate
+                                                title = candidate.title
+                                                artist = candidate.artist
+                                                releaseYear = candidate.releaseYear
+                                                coverUrl = candidate.coverUrl
+                                                matchedCollectionId = candidate.collectionId
+                                                selectedSource = candidate.source
+                                                if (candidate.title.equals("Abbey Road", ignoreCase = true)) {
+                                                    translatedTitle = "修道院之路"
+                                                }
+                                            }
+                                    ) {
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = candidate.title,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(LocalContext.current)
+                                                    .data(candidate.coverUrl)
+                                                    .crossfade(true)
+                                                    .build(),
+                                                contentDescription = candidate.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(54.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Surface(
-                                                color = if (candidate.source == "NetEase") {
-                                                    Color(0xFFE60026).copy(alpha = 0.12f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.secondaryContainer
-                                                },
-                                                shape = RoundedCornerShape(4.dp)
-                                            ) {
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = candidate.title,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Surface(
+                                                        color = if (candidate.source == "NetEase") {
+                                                            Color(0xFFE60026).copy(alpha = 0.14f)
+                                                        } else {
+                                                            glassPillColor(isDark = isDark, isAmoledMode = isAmoledMode)
+                                                        },
+                                                        shape = RoundedCornerShape(4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = if (candidate.source == "NetEase") strings.sourceBadgeNetease else strings.sourceBadgeItunes,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                            color = if (candidate.source == "NetEase") {
+                                                                if (isDark) Color(0xFFFF6B6B) else Color(0xFFD32F2F)
+                                                            } else {
+                                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                            },
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(3.dp))
                                                 Text(
-                                                    text = if (candidate.source == "NetEase") strings.sourceBadgeNetease else strings.sourceBadgeItunes,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                                    color = if (candidate.source == "NetEase") Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                    text = candidate.artist,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = "${candidate.releaseYear} · ${candidate.trackCount} ${strings.searchTracksCount}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                                )
+                                            }
+                                            if (isSelected) {
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text = candidate.artist,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "${candidate.releaseYear} · ${candidate.trackCount} ${strings.searchTracksCount}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.outline
-                                        )
-                                    }
-                                    if (isSelected) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
                                     }
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = glassSurfaceColor(isDark = isDark, isAmoledMode = isAmoledMode),
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp)
+                    ) {
+                        Text(
+                            text = strings.basicInfoSection,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
 
             // 封面预览与相册选择
@@ -313,20 +436,27 @@ fun AddCdBottomSheet(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(72.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                     )
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
                 }
 
-                OutlinedButton(
+                BouncyTonalButton(
                     onClick = {
                         photoPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = glassPillColor(isDark = isDark, isAmoledMode = isAmoledMode),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
+                    elevation = ButtonDefaults.filledTonalButtonElevation(0.dp, 0.dp, 0.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.Image, contentDescription = null)
+                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (coverUrl.isBlank()) strings.pickFromGallery else strings.albumCover)
                 }
@@ -338,6 +468,7 @@ fun AddCdBottomSheet(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(strings.albumTitleLabel) },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -346,6 +477,7 @@ fun AddCdBottomSheet(
                 value = translatedTitle,
                 onValueChange = { translatedTitle = it },
                 label = { Text(strings.albumTranslatedTitleLabel) },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -355,6 +487,7 @@ fun AddCdBottomSheet(
                     value = artist,
                     onValueChange = { artist = it },
                     label = { Text(strings.artistLabel) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -362,6 +495,7 @@ fun AddCdBottomSheet(
                     value = releaseYear,
                     onValueChange = { releaseYear = it },
                     label = { Text(strings.releaseYearLabel) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.width(110.dp)
                 )
             }
@@ -371,6 +505,7 @@ fun AddCdBottomSheet(
                 value = coverUrl,
                 onValueChange = { coverUrl = it },
                 label = { Text("Cover URL / Local Path") },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -379,6 +514,7 @@ fun AddCdBottomSheet(
                 value = barcode,
                 onValueChange = { barcode = it },
                 label = { Text("Barcode / Catalog No.") },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -387,11 +523,12 @@ fun AddCdBottomSheet(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text("Notes / Remarks") },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(20.dp))
 
-            Button(
+            BouncyButton(
                 onClick = {
                     if (title.isNotBlank() && artist.isNotBlank()) {
                         isSearching = true
@@ -436,15 +573,25 @@ fun AddCdBottomSheet(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
                 enabled = title.isNotBlank() && artist.isNotBlank() && !isSearching
             ) {
                 if (isSearching) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(strings.searchingOnline)
                 } else {
-                    Text(strings.saveAlbumBtn)
+                    Text(
+                        text = strings.saveAlbumBtn,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

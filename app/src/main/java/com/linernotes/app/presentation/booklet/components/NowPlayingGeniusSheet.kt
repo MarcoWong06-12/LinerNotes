@@ -55,42 +55,23 @@ fun NowPlayingGeniusSheet(
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val isPureAmoled = isDark && isAmoledMode
 
-    // Apple Editorial & Grouped Inset 配色体系
-    val sheetBg = if (isDark) {
-        if (isPureAmoled) Color.Black else Color(0xFF121214)
-    } else Color(0xFFF2F2F7)
-
-    val cardBg = if (isDark) {
-        if (isPureAmoled) Color(0xFF0C0C0E) else Color(0xFF1C1C1E)
-    } else Color.White
-
-    val cardBorder = if (isDark) {
-        if (isPureAmoled) Color(0xFF222226) else Color.White.copy(alpha = 0.08f)
-    } else Color.Black.copy(alpha = 0.05f)
-
+    // Liquid Glass 配色体系
+    val cardBg = glassSurfaceColor(isDark, isAmoledMode)
+    val cardBorderBrush = glassBorderBrush(isDark, isAmoledMode)
     val sheetContent = if (isDark) Color.White else Color(0xFF1C1C1E)
-    val textSecondary = if (isDark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.48f)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.52f)
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
-    val handleColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.18f)
     val strings = LocalStrings.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = sheetBg,
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        scrimColor = glassScrimColor(isDark),
         contentColor = sheetContent,
         tonalElevation = 0.dp,
-        dragHandle = {
-            Surface(
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
-                color = handleColor,
-                shape = CircleShape
-            ) {
-                Box(modifier = Modifier.size(width = 38.dp, height = 4.5.dp))
-            }
-        },
+        dragHandle = { GlassSheetDragHandle(isDark) },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         LockWindowRefreshRateEffect()
@@ -147,39 +128,33 @@ fun NowPlayingGeniusSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (!isTranslating) {
-                        Surface(
-                            color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .bouncyIconClickable(onClick = onRetryTranslation)
+                        GlassIconButton(
+                            onClick = onRetryTranslation,
+                            isDark = isDark,
+                            isAmoledMode = isAmoledMode,
+                            size = 34.dp
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = strings.retryBtn,
-                                    tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF1C1C1E).copy(alpha = 0.75f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = strings.retryBtn,
+                                tint = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1C1C1E).copy(alpha = 0.78f),
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
 
-                    Surface(
-                        color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .bouncyIconClickable(onClick = dismissWithAnimation)
+                    GlassIconButton(
+                        onClick = dismissWithAnimation,
+                        isDark = isDark,
+                        isAmoledMode = isAmoledMode,
+                        size = 34.dp
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = strings.closeBtn,
-                                tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF1C1C1E).copy(alpha = 0.75f),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.closeBtn,
+                            tint = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1C1C1E).copy(alpha = 0.78f),
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
             }
@@ -191,7 +166,7 @@ fun NowPlayingGeniusSheet(
             Surface(
                 color = cardBg,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(0.5.dp, cardBorder),
+                border = BorderStroke(0.5.dp, cardBorderBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -265,7 +240,7 @@ fun NowPlayingGeniusSheet(
             Surface(
                 color = cardBg,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(0.5.dp, cardBorder),
+                border = BorderStroke(0.5.dp, cardBorderBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(

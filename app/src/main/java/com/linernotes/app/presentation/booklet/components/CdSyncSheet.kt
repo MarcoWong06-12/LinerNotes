@@ -15,22 +15,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import com.linernotes.app.presentation.common.BouncyButton
-import com.linernotes.app.presentation.common.BouncyTonalButton
+import com.linernotes.app.presentation.common.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -50,6 +52,7 @@ fun CdSyncSheet(
     connectionState: CdConnectionState,
     connectedDeviceName: String?,
     pairedDevices: List<BluetoothDevice>,
+    isAmoledMode: Boolean = false,
     onConnect: (BluetoothDevice?) -> Unit,
     onDisconnect: () -> Unit,
     onOpenTracklist: () -> Unit = {},
@@ -57,21 +60,30 @@ fun CdSyncSheet(
 ) {
     val strings = LocalStrings.current
     val context = LocalContext.current
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
+    val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 8.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = glassSheetContainerColor(isDark, isAmoledMode),
+        contentColor = textPrimary,
+        scrimColor = glassScrimColor(isDark),
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { GlassSheetDragHandle(isDark) }
     ) {
+        LockWindowRefreshRateEffect()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
+                .navigationBarsPadding()
                 .padding(bottom = 36.dp)
         ) {
-            // 标题栏：Gemini 风格胶囊徽标
+            // 标题栏：Liquid Glass 胶囊徽标 + 状态胶囊 + 关闭按钮
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -79,15 +91,17 @@ fun CdSyncSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Surface(
                         shape = CircleShape,
                         color = when (connectionState) {
-                            CdConnectionState.CONNECTED -> MaterialTheme.colorScheme.primaryContainer
-                            CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceVariant
+                            CdConnectionState.CONNECTED -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.55f else 0.85f)
+                            CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (isDark) 0.55f else 0.85f)
+                            else -> glassPillColor(isDark, isAmoledMode)
                         },
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -101,7 +115,7 @@ fun CdSyncSheet(
                                 tint = when (connectionState) {
                                     CdConnectionState.CONNECTED -> MaterialTheme.colorScheme.primary
                                     CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    else -> textSecondary
                                 },
                                 modifier = Modifier.size(22.dp)
                             )
@@ -112,68 +126,88 @@ fun CdSyncSheet(
                         Text(
                             text = strings.cdSyncTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
                         )
                         Text(
                             text = "Shanling RFCOMM SyncLink",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = textSecondary
                         )
                     }
                 }
 
-                // 状态胶囊药丸 (Gemini Pill)
-                Surface(
-                    shape = CircleShape,
-                    color = when (connectionState) {
-                        CdConnectionState.CONNECTED -> Color(0xFF1B5E20).copy(alpha = if (isDark) 0.25f else 0.12f)
-                        CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
-                        CdConnectionState.FAILED -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-                        CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        when (connectionState) {
-                            CdConnectionState.CONNECTED -> Color(0xFF4CAF50).copy(alpha = 0.6f)
-                            CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
-                            CdConnectionState.FAILED -> MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-                            CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        }
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when (connectionState) {
-                                        CdConnectionState.CONNECTED -> Color(0xFF4CAF50)
-                                        CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary
-                                        CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
-                                        CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                    }
-                                )
-                        )
-                        Text(
-                            text = when (connectionState) {
-                                CdConnectionState.CONNECTED -> strings.cdSyncConnected
-                                CdConnectionState.CONNECTING -> strings.cdSyncConnecting
-                                CdConnectionState.FAILED -> "连接失败"
-                                CdConnectionState.DISCONNECTED -> strings.cdSyncDisconnected
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = when (connectionState) {
-                                CdConnectionState.CONNECTED -> if (isDark) Color(0xFF81C784) else Color(0xFF1B5E20)
-                                CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary
-                                CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
-                                CdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+                    // 状态胶囊药丸
+                    Surface(
+                        shape = CircleShape,
+                        color = when (connectionState) {
+                            CdConnectionState.CONNECTED -> Color(0xFF1B5E20).copy(alpha = if (isDark) 0.28f else 0.12f)
+                            CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
+                            CdConnectionState.FAILED -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                            CdConnectionState.DISCONNECTED -> glassPillColor(isDark, isAmoledMode)
+                        },
+                        border = BorderStroke(
+                            0.5.dp,
+                            when (connectionState) {
+                                CdConnectionState.CONNECTED -> Color(0xFF4CAF50).copy(alpha = 0.65f)
+                                CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
+                                CdConnectionState.FAILED -> MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+                                CdConnectionState.DISCONNECTED -> if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
                             }
+                        )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when (connectionState) {
+                                            CdConnectionState.CONNECTED -> Color(0xFF4CAF50)
+                                            CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary
+                                            CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
+                                            CdConnectionState.DISCONNECTED -> textSecondary.copy(alpha = 0.6f)
+                                        }
+                                    )
+                            )
+                            Text(
+                                text = when (connectionState) {
+                                    CdConnectionState.CONNECTED -> strings.cdSyncConnected
+                                    CdConnectionState.CONNECTING -> strings.cdSyncConnecting
+                                    CdConnectionState.FAILED -> "连接失败"
+                                    CdConnectionState.DISCONNECTED -> strings.cdSyncDisconnected
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = when (connectionState) {
+                                    CdConnectionState.CONNECTED -> if (isDark) Color(0xFF81C784) else Color(0xFF1B5E20)
+                                    CdConnectionState.CONNECTING -> MaterialTheme.colorScheme.tertiary
+                                    CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
+                                    CdConnectionState.DISCONNECTED -> textSecondary
+                                }
+                            )
+                        }
+                    }
+
+                    GlassIconButton(
+                        onClick = onDismiss,
+                        isDark = isDark,
+                        isAmoledMode = isAmoledMode,
+                        size = 34.dp
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.closeBtn,
+                            tint = textPrimary.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -181,11 +215,11 @@ fun CdSyncSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 主控卡片 (Pill Container)
+            // 主控卡片 (Liquid Glass Container)
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                color = glassSurfaceColor(isDark, isAmoledMode),
+                border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -309,7 +343,8 @@ fun CdSyncSheet(
             if (pairedDevices.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                    color = glassSurfaceColor(isDark, isAmoledMode),
+                    border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
@@ -319,7 +354,7 @@ fun CdSyncSheet(
                         Text(
                             text = "未发现已配对的蓝牙设备，请先在手机系统设置中配对山灵 CD 机",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = textSecondary
                         )
                     }
                 }
@@ -337,14 +372,12 @@ fun CdSyncSheet(
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                            else if (isShanling) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-                            ),
+                            color = glassSurfaceColor(isDark, isAmoledMode, elevated = isCurrent || isShanling),
+                            border = if (isCurrent) {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                            } else {
+                                BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
