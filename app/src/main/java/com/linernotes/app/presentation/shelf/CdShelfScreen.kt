@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -57,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -66,21 +70,29 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.linernotes.app.core.i18n.LocalStrings
+import com.linernotes.app.core.i18n.resolveAppMessage
 import com.linernotes.app.presentation.booklet.components.LinerNotesSettingsSheet
+import com.linernotes.app.presentation.booklet.components.ManualLyricSearchSheet
 import com.linernotes.app.presentation.common.GlassIconButton
 import com.linernotes.app.presentation.common.LockWindowRefreshRateEffect
 import com.linernotes.app.presentation.common.bouncyIconClickable
 import com.linernotes.app.presentation.common.glassBorderBrush
 import com.linernotes.app.presentation.common.glassPillColor
+import com.linernotes.app.presentation.common.glassSheetContainerColor
 import com.linernotes.app.presentation.common.glassSurfaceColor
 import com.linernotes.app.presentation.shelf.components.AddCdBottomSheet
+import com.linernotes.app.presentation.shelf.components.AlbumActionsSheet
+import com.linernotes.app.presentation.shelf.components.AlbumLyricsVersionSheet
 import com.linernotes.app.presentation.shelf.components.CdCard
+import com.linernotes.app.presentation.shelf.components.EditAlbumSheet
 import com.linernotes.app.presentation.shelf.components.EmptyShelfState
+import kotlinx.coroutines.delay
 
 @Composable
 fun CdShelfScreen(
@@ -91,6 +103,7 @@ fun CdShelfScreen(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isAmoledMode by viewModel.aiPreferences.isAmoledModeFlow.collectAsStateWithLifecycle()
+    val isTraditionalChinese by viewModel.aiPreferences.isTraditionalChineseFlow.collectAsStateWithLifecycle()
     val strings = LocalStrings.current
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -103,9 +116,20 @@ fun CdShelfScreen(
         }
     }
 
-    // 适配 Android 系统手势导航 (关闭搜索/弹窗，主界面双击防误触退出)
+    LaunchedEffect(state.userMessage) {
+        if (state.userMessage != null) {
+            delay(2600L)
+            viewModel.clearUserMessage()
+        }
+    }
+
+    // 适配 Android 系统手势导航 (依次关闭弹窗/搜索，主界面双击防误触退出)
     BackHandler(enabled = true) {
         when {
+            state.manualSearchTrack != null -> viewModel.dismissManualLyricSearch()
+            state.editingAlbum != null -> viewModel.dismissEditAlbum()
+            state.lyricsManagerAlbum != null -> viewModel.dismissLyricsManager()
+            state.selectedAlbumForActions != null -> viewModel.dismissAlbumActions()
             state.isAddSheetOpen -> viewModel.setAddSheetOpen(false)
             state.isSettingsOpen -> viewModel.setSettingsOpen(false)
             state.isSearchActive -> viewModel.setSearchActive(false)
@@ -125,7 +149,13 @@ fun CdShelfScreen(
         }
     }
 
-    val isModalOpen = state.isAddSheetOpen || state.isSettingsOpen
+    val isModalOpen = state.isAddSheetOpen ||
+        state.isSettingsOpen ||
+        state.selectedAlbumForActions != null ||
+        state.lyricsManagerAlbum != null ||
+        state.editingAlbum != null ||
+        state.manualSearchTrack != null
+
     val backdropScale by animateFloatAsState(
         targetValue = if (isModalOpen) 0.96f else 1.0f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
@@ -268,8 +298,7 @@ fun CdShelfScreen(
                         CdCard(
                             album = album,
                             onClick = { onNavigateToBooklet(album.id) },
-                            onViewBooklet = { onNavigateToBooklet(album.id) },
-                            onRemove = { viewModel.removeAlbum(album.id) },
+                            onLongClick = { viewModel.openAlbumActions(album) },
                             isAmoledMode = isAmoledMode,
                             modifier = Modifier.animateItem(
                                 fadeInSpec = tween(220),
@@ -365,7 +394,8 @@ fun CdShelfScreen(
                                                 text = strings.searchPlaceholder,
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                                maxLines = 1
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                         innerTextField()
@@ -486,6 +516,47 @@ fun CdShelfScreen(
                 }
             }
         }
+
+        // Lightweight Liquid Glass toast feedback
+        AnimatedVisibility(
+            visible = state.userMessage != null,
+            enter = fadeIn(tween(180)) + slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+            ),
+            exit = fadeOut(tween(140)) + slideOutVertically(
+                targetOffsetY = { it / 2 },
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 450f)
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 18.dp)
+        ) {
+            val rawMessage = state.userMessage
+            if (rawMessage != null) {
+                val resolvedMessage = resolveAppMessage(rawMessage, strings) ?: rawMessage
+                Surface(
+                    shape = CircleShape,
+                    color = glassSheetContainerColor(isDark = isDark, isAmoledMode = isAmoledMode),
+                    border = BorderStroke(0.5.dp, glassBorderBrush(isDark = isDark, isAmoledMode = isAmoledMode)),
+                    modifier = Modifier.shadow(
+                        elevation = 12.dp,
+                        shape = CircleShape,
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f)
+                    )
+                ) {
+                    Text(
+                        text = resolvedMessage,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
     }
 
     if (state.isAddSheetOpen) {
@@ -495,6 +566,105 @@ fun CdShelfScreen(
                 viewModel.saveNewAlbum(album, tracks)
             },
             isAmoledMode = isAmoledMode
+        )
+    }
+
+    state.selectedAlbumForActions?.let { album ->
+        AlbumActionsSheet(
+            album = album,
+            isAmoledMode = isAmoledMode,
+            onOpenBooklet = {
+                viewModel.dismissAlbumActions()
+                onNavigateToBooklet(album.id)
+            },
+            onOpenLyricsManager = {
+                viewModel.dismissAlbumActions()
+                viewModel.openLyricsManager(album.id)
+            },
+            onRetranslateAlbum = {
+                viewModel.dismissAlbumActions()
+                viewModel.retranslateAlbum(album)
+            },
+            onOpenEditAlbum = {
+                viewModel.dismissAlbumActions()
+                viewModel.openEditAlbum(album)
+            },
+            onRemoveAlbum = {
+                viewModel.dismissAlbumActions()
+                viewModel.removeAlbum(album.id)
+            },
+            onDismiss = { viewModel.dismissAlbumActions() }
+        )
+    }
+
+    state.lyricsManagerAlbum?.let { albumWithTracks ->
+        AlbumLyricsVersionSheet(
+            albumWithTracks = albumWithTracks,
+            isRefreshingAlbumLyrics = state.isRefreshingAlbumLyrics,
+            isAmoledMode = isAmoledMode,
+            onReFetchAlbumLyrics = { sourcePref ->
+                viewModel.reFetchAlbumLyrics(albumWithTracks.album.id, sourcePref)
+            },
+            onToggleAlbumTraditional = { toTraditional ->
+                viewModel.toggleAlbumTraditional(albumWithTracks.album.id, toTraditional)
+            },
+            onRetranslateAlbum = {
+                viewModel.retranslateAlbum(albumWithTracks.album)
+            },
+            onSelectTrack = { track ->
+                viewModel.openManualLyricSearch(track)
+            },
+            onDismiss = { viewModel.dismissLyricsManager() }
+        )
+    }
+
+    state.editingAlbum?.let { album ->
+        EditAlbumSheet(
+            album = album,
+            isAmoledMode = isAmoledMode,
+            onSave = { title, translatedTitle, artist, releaseYear, mediaType, coverUrl, barcode, notes ->
+                viewModel.saveEditedAlbum(
+                    album = album,
+                    title = title,
+                    translatedTitle = translatedTitle,
+                    artist = artist,
+                    releaseYear = releaseYear,
+                    mediaType = mediaType,
+                    coverUrl = coverUrl,
+                    barcode = barcode,
+                    notes = notes
+                )
+            },
+            onDismiss = { viewModel.dismissEditAlbum() }
+        )
+    }
+
+    state.manualSearchTrack?.let { track ->
+        val artistName = state.lyricsManagerAlbum?.album?.artist
+            ?: state.selectedAlbumForActions?.artist
+            ?: state.albums.firstOrNull { it.id == track.albumId }?.artist
+            ?: ""
+        ManualLyricSearchSheet(
+            trackTitle = track.title,
+            artistName = artistName,
+            targetDurationMs = track.durationMs ?: 0L,
+            candidates = state.manualCandidates,
+            isSearching = state.isSearchingCandidates,
+            isApplying = state.isApplyingCandidate,
+            hasManualBinding = viewModel.aiPreferences.hasManualLyricBinding(track.title, artistName),
+            errorMessage = state.candidateSearchError,
+            isTraditional = isTraditionalChinese,
+            isAmoledMode = isAmoledMode,
+            onSearch = { query ->
+                viewModel.searchManualLyricCandidates(query, track.durationMs ?: 0L)
+            },
+            onSelectCandidate = { candidate ->
+                viewModel.applyManualLyricCandidate(candidate)
+            },
+            onResetToAutoMatch = {
+                viewModel.resetTrackToAutoMatch(track)
+            },
+            onDismiss = { viewModel.dismissManualLyricSearch() }
         )
     }
 
@@ -511,7 +681,6 @@ fun CdShelfScreen(
         val isDynamicAuroraEnabled by viewModel.aiPreferences.isDynamicAuroraEnabledFlow.collectAsStateWithLifecycle()
         val isWordByWordEnabled by viewModel.aiPreferences.isWordByWordEnabledFlow.collectAsStateWithLifecycle()
         val isDeCensorEnabled by viewModel.aiPreferences.isDeCensorEnabledFlow.collectAsStateWithLifecycle()
-        val isTraditionalChinese by viewModel.aiPreferences.isTraditionalChineseFlow.collectAsStateWithLifecycle()
         val globalOffsetMs by viewModel.globalOffsetMsFlow.collectAsStateWithLifecycle()
 
         LinerNotesSettingsSheet(

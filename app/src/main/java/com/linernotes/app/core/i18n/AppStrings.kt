@@ -30,6 +30,10 @@ object NowPlayingMessageKeys {
     const val MSG_CANDIDATE_APPLIED = "msg_candidate_applied"
     const val MSG_CANDIDATE_FAILED = "msg_candidate_failed"
     const val MSG_AUTO_MATCH_RESTORED = "msg_auto_match_restored"
+    const val MSG_ALBUM_LYRICS_REFETCHING = "msg_album_lyrics_refetching"
+    const val MSG_ALBUM_LYRICS_UPDATED = "msg_album_lyrics_updated"
+    const val MSG_ALBUM_CONVERTED_TRADITIONAL = "msg_album_converted_traditional"
+    const val MSG_ALBUM_CONVERTED_SIMPLIFIED = "msg_album_converted_simplified"
 }
 
 /**
@@ -396,6 +400,27 @@ class AppStrings(block: AppStrings.() -> Unit = {}) {
     var userMsgCandidateFailed: String = "获取该版本歌词失败"
     var userMsgAutoMatchRestored: String = "已恢复为智能自动匹配"
 
+    // 唱片架管理与新增抽屉扩展字段
+    var searchAlbumHint: String = "搜索专辑名或歌手"
+    var searchOnlineEmptyHint: String = "输入专辑名或歌手，联网抓取封面与曲目"
+    var customizeAlbumDetails: String = "更多唱片档案信息（选填）"
+    var changeLyricsVersionAction: String = "更换歌词与翻译版本"
+    var editAlbumInfoAction: String = "编辑唱片信息"
+    var retranslateAlbumAction: String = "重新翻译整张专辑"
+    var albumLyricsSourceTitle: String = "全辑歌词与译文版本"
+    var trackLyricsVersionHint: String = "点击单曲可单独更换歌词与译文版本"
+    var albumLyricsRefetching: String = "正在刷新全辑歌词与译文..."
+    var albumLyricsUpdated: String = "已更新全辑歌词与译文"
+    var albumConvertedTraditional: String = "已将全辑译文转为繁体中文"
+    var albumConvertedSimplified: String = "已将全辑译文转为简体中文"
+    var mediaTypeLabel: String = "唱片介质"
+    var coverUrlLabel: String = "封面图片链接 (可选)"
+    var barcodeLabel: String = "条形码 / UPC / EAN (可选)"
+    var notesLabel: String = "唱片备注 / 压盘说明 (可选)"
+    var trackStatusBilingual: String = "双语"
+    var trackStatusOriginalOnly: String = "仅原文"
+    var trackStatusNoLyrics: String = "暂无歌词"
+
     init {
         block()
     }
@@ -726,6 +751,25 @@ val ZhHansStrings = AppStrings {
     userMsgCandidateApplied = "已切换并绑定该版本歌词"
     userMsgCandidateFailed = "获取该版本歌词失败"
     userMsgAutoMatchRestored = "已恢复为智能自动匹配"
+    searchAlbumHint = "搜索专辑名或歌手"
+    searchOnlineEmptyHint = "输入专辑名或歌手，联网抓取封面与曲目"
+    customizeAlbumDetails = "更多唱片档案信息（选填）"
+    changeLyricsVersionAction = "更换歌词与翻译版本"
+    editAlbumInfoAction = "编辑唱片信息"
+    retranslateAlbumAction = "重新翻译整张专辑"
+    albumLyricsSourceTitle = "全辑歌词与译文版本"
+    trackLyricsVersionHint = "点击单曲可单独更换歌词与译文版本"
+    albumLyricsRefetching = "正在刷新全辑歌词与译文..."
+    albumLyricsUpdated = "已更新全辑歌词与译文"
+    albumConvertedTraditional = "已将全辑译文转为繁体中文"
+    albumConvertedSimplified = "已将全辑译文转为简体中文"
+    mediaTypeLabel = "唱片介质"
+    coverUrlLabel = "封面图片链接 (可选)"
+    barcodeLabel = "条形码 / UPC / EAN (可选)"
+    notesLabel = "唱片备注 / 压盘说明 (可选)"
+    trackStatusBilingual = "双语"
+    trackStatusOriginalOnly = "仅原文"
+    trackStatusNoLyrics = "暂无歌词"
 }
 
 val ZhHantStrings = AppStrings {
@@ -1053,6 +1097,25 @@ val ZhHantStrings = AppStrings {
     userMsgCandidateApplied = "已切換並綁定該版本歌詞"
     userMsgCandidateFailed = "取得該版本歌詞失敗"
     userMsgAutoMatchRestored = "已恢復為智慧自動匹配"
+    searchAlbumHint = "搜尋專輯名或歌手"
+    searchOnlineEmptyHint = "輸入專輯名或歌手，聯網抓取封面與曲目"
+    customizeAlbumDetails = "更多唱片檔案資訊（選填）"
+    changeLyricsVersionAction = "更換歌詞與翻譯版本"
+    editAlbumInfoAction = "編輯唱片資訊"
+    retranslateAlbumAction = "重新翻譯整張專輯"
+    albumLyricsSourceTitle = "全輯歌詞與譯文版本"
+    trackLyricsVersionHint = "點擊單曲可單獨更換歌詞與譯文版本"
+    albumLyricsRefetching = "正在重新整理全輯歌詞與譯文..."
+    albumLyricsUpdated = "已更新全輯歌詞與譯文"
+    albumConvertedTraditional = "已將全輯譯文轉為繁體中文"
+    albumConvertedSimplified = "已將全輯譯文轉為簡體中文"
+    mediaTypeLabel = "唱片介質"
+    coverUrlLabel = "封面圖片連結 (可選)"
+    barcodeLabel = "條碼 / UPC / EAN (可選)"
+    notesLabel = "唱片備註 / 壓盤說明 (可選)"
+    trackStatusBilingual = "雙語"
+    trackStatusOriginalOnly = "僅原文"
+    trackStatusNoLyrics = "暫無歌詞"
 }
 
 val EnStrings = AppStrings {
@@ -1380,6 +1443,25 @@ val EnStrings = AppStrings {
     userMsgCandidateApplied = "Lyric version switched and pinned"
     userMsgCandidateFailed = "Failed to load selected lyric version"
     userMsgAutoMatchRestored = "Smart auto-matching restored"
+    searchAlbumHint = "Search album or artist"
+    searchOnlineEmptyHint = "Enter an album or artist to fetch artwork and tracklist"
+    customizeAlbumDetails = "More Album Details (Optional)"
+    changeLyricsVersionAction = "Change Lyrics & Translation Version"
+    editAlbumInfoAction = "Edit Album Info"
+    retranslateAlbumAction = "Retranslate Whole Album"
+    albumLyricsSourceTitle = "Album Lyrics & Translation Source"
+    trackLyricsVersionHint = "Tap a track to switch its lyrics & translation version"
+    albumLyricsRefetching = "Refreshing album lyrics & translations..."
+    albumLyricsUpdated = "Album lyrics & translations updated"
+    albumConvertedTraditional = "Converted album to Traditional Chinese"
+    albumConvertedSimplified = "Converted album to Simplified Chinese"
+    mediaTypeLabel = "Media Type"
+    coverUrlLabel = "Cover Image URL (Optional)"
+    barcodeLabel = "Barcode / UPC / EAN (Optional)"
+    notesLabel = "Notes / Pressing Info (Optional)"
+    trackStatusBilingual = "Bilingual"
+    trackStatusOriginalOnly = "Original"
+    trackStatusNoLyrics = "No Lyrics"
 }
 
 val JaStrings = AppStrings {
@@ -1707,6 +1789,25 @@ val JaStrings = AppStrings {
     userMsgCandidateApplied = "歌詞バージョンを切り替えて固定しました"
     userMsgCandidateFailed = "選択した歌詞バージョンの取得に失敗しました"
     userMsgAutoMatchRestored = "自動マッチングに戻しました"
+    searchAlbumHint = "アルバム名またはアーティストを検索"
+    searchOnlineEmptyHint = "アルバム名またはアーティストを入力してジャケットと曲目を取得"
+    customizeAlbumDetails = "詳細メタデータ（任意）"
+    changeLyricsVersionAction = "歌詞・対訳バージョンを変更"
+    editAlbumInfoAction = "アルバム情報を編集"
+    retranslateAlbumAction = "アルバム全曲を再翻訳"
+    albumLyricsSourceTitle = "アルバム全体の歌詞ソース"
+    trackLyricsVersionHint = "曲をタップして個別に歌詞バージョンを切り替え"
+    albumLyricsRefetching = "アルバムの歌詞と対訳を更新中..."
+    albumLyricsUpdated = "アルバムの歌詞と対訳を更新しました"
+    albumConvertedTraditional = "アルバムの訳文を繁体字に変換しました"
+    albumConvertedSimplified = "アルバムの訳文を簡体字に変換しました"
+    mediaTypeLabel = "メディア種別"
+    coverUrlLabel = "ジャケット画像URL（任意）"
+    barcodeLabel = "バーコード / UPC / EAN（任意）"
+    notesLabel = "メモ・プレス情報（任意）"
+    trackStatusBilingual = "対訳あり"
+    trackStatusOriginalOnly = "原文のみ"
+    trackStatusNoLyrics = "歌詞なし"
 }
 
 val LocalStrings = staticCompositionLocalOf { ZhHansStrings }
@@ -1754,6 +1855,10 @@ fun resolveAppMessage(keyOrText: String?, strings: AppStrings): String? {
         NowPlayingMessageKeys.MSG_CANDIDATE_APPLIED -> strings.userMsgCandidateApplied
         NowPlayingMessageKeys.MSG_CANDIDATE_FAILED -> strings.userMsgCandidateFailed
         NowPlayingMessageKeys.MSG_AUTO_MATCH_RESTORED -> strings.userMsgAutoMatchRestored
+        NowPlayingMessageKeys.MSG_ALBUM_LYRICS_REFETCHING -> strings.albumLyricsRefetching
+        NowPlayingMessageKeys.MSG_ALBUM_LYRICS_UPDATED -> strings.albumLyricsUpdated
+        NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_TRADITIONAL -> strings.albumConvertedTraditional
+        NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_SIMPLIFIED -> strings.albumConvertedSimplified
         else -> keyOrText
     }
 }

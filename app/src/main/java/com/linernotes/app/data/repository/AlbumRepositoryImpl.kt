@@ -39,6 +39,12 @@ class AlbumRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun updateAlbum(album: AlbumEntity) {
+        withContext(ioDispatcher) {
+            albumDao.updateAlbum(album)
+        }
+    }
+
     override suspend fun updateAlbumNotes(albumId: String, notes: String?) {
         withContext(ioDispatcher) {
             val existing = albumDao.getAlbumWithTracksOnce(albumId)?.album ?: return@withContext

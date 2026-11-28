@@ -17,16 +17,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,31 +35,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.data.local.entity.AlbumEntity
 import com.linernotes.app.presentation.common.glassBorderBrush
-import com.linernotes.app.presentation.common.glassSheetContainerColor
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CdCard(
     album: AlbumEntity,
     onClick: () -> Unit,
-    onViewBooklet: () -> Unit,
-    onRemove: () -> Unit,
     modifier: Modifier = Modifier,
-    isAmoledMode: Boolean = false
+    isAmoledMode: Boolean = false,
+    onLongClick: () -> Unit = {}
 ) {
-    var isMenuExpanded by remember { mutableStateOf(false) }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val haptic = LocalHapticFeedback.current
     val cardInteractionSource = remember { MutableInteractionSource() }
     val isCardPressed by cardInteractionSource.collectIsPressedAsState()
     val cardScale by animateFloatAsState(
@@ -81,8 +76,6 @@ fun CdCard(
             .fillMaxWidth()
             .padding(6.dp)
     ) {
-        val strings = LocalStrings.current
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -155,7 +148,12 @@ fun CdCard(
                     interactionSource = cardInteractionSource,
                     indication = null,
                     onClick = onClick,
-                    onLongClick = { isMenuExpanded = true }
+                    onLongClick = {
+                        try {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        } catch (_: Exception) {}
+                        onLongClick()
+                    }
                 )
         ) {
             AsyncImage(
@@ -185,40 +183,6 @@ fun CdCard(
                     ),
                     color = Color.White.copy(alpha = 0.92f),
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                )
-            }
-
-            DropdownMenu(
-                expanded = isMenuExpanded,
-                onDismissRequest = { isMenuExpanded = false },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = glassSheetContainerColor(isDark = isDark, isAmoledMode = isAmoledMode),
-                tonalElevation = 0.dp,
-                border = BorderStroke(0.5.dp, glassBorderBrush(isDark = isDark, isAmoledMode = isAmoledMode))
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = strings.viewBooklet,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    onClick = {
-                        isMenuExpanded = false
-                        onViewBooklet()
-                    }
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = strings.removeFromShelf,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    },
-                    onClick = {
-                        isMenuExpanded = false
-                        onRemove()
-                    }
                 )
             }
         }

@@ -2,6 +2,7 @@ package com.linernotes.app.data.remote
 
 import com.linernotes.app.core.lyric.LyricSearchCleaner
 import com.linernotes.app.core.network.LinerNotesHttpClient
+import com.linernotes.app.core.util.ChineseConverter
 import com.linernotes.app.data.local.entity.TrackEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -62,12 +63,118 @@ object MetadataService {
         combined.addAll(neteaseList)
         combined.addAll(itunesList)
 
-        // 依据 source 与 id 简单去重
-        val seen = mutableSetOf<String>()
-        combined.filter { album ->
-            val key = "${album.source}:${album.collectionId}"
-            seen.add(key)
-        }.take(15)
+        deduplicateAlbums(combined).take(15)
+    }
+
+    private val EDITION_BRACKET_REGEX = Regex(
+        """[\(\[\{（【［]\s*(?:super\s+deluxe|deluxe(?:\s+(?:edition|version))?|expanded(?:\s+(?:edition|version))?|standard(?:\s+(?:edition|version))?|special(?:\s+(?:edition|version))?|explicit|clean|(?:\d{4}\s+)?remaster(?:ed)?(?:\s*\d{4})?|bonus\s+track(?:\s+version)?|anniversary(?:\s+edition)?|collector'?s?\s+edition|complete\s+edition|platinum\s+edition)\s*[\)\]\}）】］]""",
+        RegexOption.IGNORE_CASE
+    )
+    private val EDITION_HYPHEN_REGEX = Regex(
+        """\s*[-–—]\s*(?:super\s+deluxe|deluxe(?:\s+(?:edition|version))?|expanded(?:\s+(?:edition|version))?|standard(?:\s+(?:edition|version))?|special(?:\s+(?:edition|version))?|explicit|(?:\d{4}\s+)?remaster(?:ed)?(?:\s*\d{4})?)\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val PAREN_ALIAS_REGEX = Regex("""[\(\[\{（【［].*?[\)\]\}）】］]""")
+    private val MULTI_ARTIST_SPLIT_REGEX = Regex(
+        """\s*[/,&×、]\s*|\s+(?:feat\.|featuring|ft\.|with)\s+""",
+        RegexOption.IGNORE_CASE
+    )
+    private val NON_ALNUM_REGEX = Regex("""[^\p{L}\p{N}\s]""")
+    private val WHITESPACE_REGEX = Regex("""\s+""")
+    private val YEAR_4_DIGITS_REGEX = Regex("""\b\d{4}\b""")
+
+    internal fun normalizeAlbumTitleForDedup(title: String): String {
+        val simplified = ChineseConverter.toSimplified(title.trim())
+        var stripped = simplified
+        repeat(3) {
+            val next = stripped
+                .replace(EDITION_BRACKET_REGEX, " ")
+                .replace(EDITION_HYPHEN_REGEX, "")
+                .trim()
+            if (next == stripped) return@repeat
+            stripped = next
+        }
+        val normalizedStripped = stripped
+            .lowercase()
+            .replace(NON_ALNUM_REGEX, " ")
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
+        if (normalizedStripped.isNotEmpty()) return normalizedStripped
+        return simplified
+            .lowercase()
+            .replace(NON_ALNUM_REGEX, " ")
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
+    }
+
+    internal fun normalizeArtistForDedup(artist: String): String {
+        val simplified = ChineseConverter.toSimplified(artist.trim())
+        val withoutParens = simplified.replace(PAREN_ALIAS_REGEX, " ").trim()
+        val primary = withoutParens.split(MULTI_ARTIST_SPLIT_REGEX).firstOrNull()?.trim().orEmpty()
+        val candidate = primary.ifBlank { simplified }
+        return candidate
+            .lowercase()
+            .replace(NON_ALNUM_REGEX, " ")
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
+    }
+
+    private fun hasValidYear(year: String): Boolean = YEAR_4_DIGITS_REGEX.containsMatchIn(year)
+
+    private fun scoreAlbumRichness(album: OnlineAlbumInfo): Int {
+        var score = 0
+        if (album.coverUrl.isNotBlank()) score += 100
+        if (hasValidYear(album.releaseYear)) score += 40
+        if (album.trackCount > 0) score += 20 + album.trackCount.coerceAtMost(30)
+        if (!EDITION_BRACKET_REGEX.containsMatchIn(album.title)) score += 5
+        return score
+    }
+
+    private fun mergeDuplicateAlbums(first: OnlineAlbumInfo, second: OnlineAlbumInfo): OnlineAlbumInfo {
+        val (winner, other) = if (scoreAlbumRichness(second) > scoreAlbumRichness(first)) {
+            second to first
+        } else {
+            first to second
+        }
+        return winner.copy(
+            coverUrl = winner.coverUrl.ifBlank { other.coverUrl },
+            releaseYear = if (hasValidYear(winner.releaseYear)) winner.releaseYear else other.releaseYear,
+            trackCount = if (winner.trackCount > 0) winner.trackCount else other.trackCount
+        )
+    }
+
+    /**
+     * 跨源（网易云 / iTunes）智能专辑去重：
+     * 按规范化专辑名 + 主艺术家合并重复条目，优先保留封面、年份与曲目数最完整的版本。
+     */
+    internal fun deduplicateAlbums(results: List<OnlineAlbumInfo>): List<OnlineAlbumInfo> {
+        if (results.size <= 1) return results
+
+        val seenSourceIds = mutableSetOf<String>()
+        val deduped = mutableListOf<OnlineAlbumInfo>()
+        val keyToIndex = mutableMapOf<Pair<String, String>, Int>()
+
+        for (album in results) {
+            val sourceKey = "${album.source}:${album.collectionId}"
+            if (!seenSourceIds.add(sourceKey)) continue
+
+            val normTitle = normalizeAlbumTitleForDedup(album.title)
+            val normArtist = normalizeArtistForDedup(album.artist)
+            if (normTitle.isBlank()) {
+                deduped.add(album)
+                continue
+            }
+
+            val dedupKey = normTitle to normArtist
+            val existingIdx = keyToIndex[dedupKey]
+            if (existingIdx == null) {
+                keyToIndex[dedupKey] = deduped.size
+                deduped.add(album)
+            } else {
+                deduped[existingIdx] = mergeDuplicateAlbums(deduped[existingIdx], album)
+            }
+        }
+        return deduped
     }
 
     suspend fun searchAlbum(query: String): OnlineAlbumInfo? {
