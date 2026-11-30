@@ -17,6 +17,7 @@ object ChineseConverter {
         map['着'] = '著'
         map['为'] = '為'
         map['么'] = '麼'
+        map['你'] = '你'
         map
     }
 
