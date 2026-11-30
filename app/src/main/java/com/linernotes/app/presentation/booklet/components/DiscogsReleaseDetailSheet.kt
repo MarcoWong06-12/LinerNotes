@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.data.remote.DiscogsReleaseDetail
 import com.linernotes.app.presentation.common.*
 
@@ -56,6 +57,7 @@ fun DiscogsReleaseDetailSheet(
     onApplyRelease: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) }
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
@@ -125,7 +127,7 @@ fun DiscogsReleaseDetailSheet(
                     }
                     Column {
                         Text(
-                            text = "实体 CD 版本详档 · Discogs",
+                            text = strings.discogsPickerTitle,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = textPrimary,
                             maxLines = 1,
@@ -147,7 +149,7 @@ fun DiscogsReleaseDetailSheet(
                 ) {
                     Icon(
                         Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = strings.closeBtn,
                         tint = textPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp)
                     )
@@ -225,18 +227,18 @@ fun DiscogsReleaseDetailSheet(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = when (detail.mediaType) {
-                                    "SHM-CD", "SACD", "XRCD", "BSCD2" -> MaterialTheme.colorScheme.primaryContainer
-                                    "Digipak CD", "Mini-LP 纸套 CD" -> MaterialTheme.colorScheme.secondaryContainer
+                                color = when {
+                                    detail.mediaType in listOf("SHM-CD", "SACD", "XRCD", "BSCD2") -> MaterialTheme.colorScheme.primaryContainer
+                                    detail.mediaType.contains("Digipak", ignoreCase = true) || detail.mediaType.contains("Mini-LP", ignoreCase = true) -> MaterialTheme.colorScheme.secondaryContainer
                                     else -> MaterialTheme.colorScheme.surfaceVariant
                                 }
                             ) {
                                 Text(
                                     text = detail.mediaType,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
-                                    color = when (detail.mediaType) {
-                                        "SHM-CD", "SACD", "XRCD", "BSCD2" -> MaterialTheme.colorScheme.primary
-                                        "Digipak CD", "Mini-LP 纸套 CD" -> MaterialTheme.colorScheme.secondary
+                                    color = when {
+                                        detail.mediaType in listOf("SHM-CD", "SACD", "XRCD", "BSCD2") -> MaterialTheme.colorScheme.primary
+                                        detail.mediaType.contains("Digipak", ignoreCase = true) || detail.mediaType.contains("Mini-LP", ignoreCase = true) -> MaterialTheme.colorScheme.secondary
                                         else -> MaterialTheme.colorScheme.onSurface
                                     },
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -244,12 +246,12 @@ fun DiscogsReleaseDetailSheet(
                             }
 
                             val countryText = when (detail.country?.lowercase()) {
-                                "japan" -> "🇯🇵 日本"
-                                "us", "united states" -> "🇺🇸 美国"
-                                "europe" -> "🇪🇺 欧洲"
-                                "uk", "united kingdom" -> "🇬🇧 英国"
-                                "germany" -> "🇩🇪 德国"
-                                else -> detail.country ?: ""
+                                "japan" -> "🇯🇵 JP"
+                                "us", "united states" -> "🇺🇸 US"
+                                "europe" -> "🇪🇺 EU"
+                                "uk", "united kingdom" -> "🇬🇧 UK"
+                                "germany" -> "🇩🇪 DE"
+                                else -> detail.country?.takeIf { it.isNotBlank() } ?: strings.discogsCountryUnknown
                             }
                             if (countryText.isNotBlank()) {
                                 Text(
@@ -316,7 +318,7 @@ fun DiscogsReleaseDetailSheet(
                                 }
                                 if (detail.haveCount != null) {
                                     Text(
-                                        text = "${detail.haveCount} 人收藏",
+                                        text = "★ ${detail.haveCount}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                                     )
@@ -331,10 +333,10 @@ fun DiscogsReleaseDetailSheet(
 
             // Tab 标签切换栏 (Liquid Glass 胶囊滑条)
             val tabs = listOf(
-                "曲目 (${detail.tracklist.size})",
-                "演职名单 (${detail.credits.size})",
-                "版本附注",
-                "实体图册 (${allImages.size})"
+                String.format(java.util.Locale.getDefault(), strings.cdTrackCountLabel, detail.tracklist.size),
+                "Credits (${detail.credits.size})",
+                "Notes",
+                "${strings.bookletPagesTitle} (${allImages.size})"
             )
 
             Row(
@@ -411,7 +413,7 @@ fun DiscogsReleaseDetailSheet(
                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "选用此版本并同步音轨时长与内页",
+                    text = strings.applyBtn,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -463,7 +465,7 @@ fun DiscogsReleaseDetailSheet(
                         shape = CircleShape,
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Text("关闭预览", fontSize = 13.sp)
+                        Text(strings.closeBtn, fontSize = 13.sp)
                     }
                 }
             }
@@ -480,11 +482,12 @@ private fun TracklistTab(
     isDark: Boolean,
     isAmoledMode: Boolean
 ) {
+    val strings = LocalStrings.current
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
     val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
     if (detail.tracklist.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("该版本暂无曲目清单数据", color = textSecondary, fontSize = 13.sp)
+            Text(strings.discogsEmptyHint, color = textSecondary, fontSize = 13.sp)
         }
         return
     }
@@ -546,11 +549,12 @@ private fun CreditsTab(
     isDark: Boolean,
     isAmoledMode: Boolean
 ) {
+    val strings = LocalStrings.current
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
     val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
     if (credits.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("该版本暂无详细演职名单数据", color = textSecondary, fontSize = 13.sp)
+            Text(strings.discogsEmptyHint, color = textSecondary, fontSize = 13.sp)
         }
         return
     }
@@ -603,6 +607,7 @@ private fun NotesAndCompaniesTab(
     isDark: Boolean,
     isAmoledMode: Boolean
 ) {
+    val strings = LocalStrings.current
     val scrollState = rememberScrollState()
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
 
@@ -631,17 +636,17 @@ private fun NotesAndCompaniesTab(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 if (!detail.barcode.isNullOrBlank()) {
-                    SpecItem(label = "条形码 (Barcode)", value = detail.barcode)
+                    SpecItem(label = strings.barcodeLabel, value = detail.barcode)
                 }
                 if (!detail.catalogNumber.isNullOrBlank()) {
-                    SpecItem(label = "唱片编号 (CatNo)", value = detail.catalogNumber)
+                    SpecItem(label = "CatNo", value = detail.catalogNumber)
                 }
                 if (detail.formats.isNotEmpty()) {
-                    SpecItem(label = "介质描述 (Formats)", value = detail.formats.joinToString(" · "))
+                    SpecItem(label = "Format", value = detail.formats.joinToString(" · "))
                 }
                 if (detail.genres.isNotEmpty() || detail.styles.isNotEmpty()) {
                     val genreStyle = (detail.genres + detail.styles).distinct().joinToString(" · ")
-                    SpecItem(label = "音乐风格 (Genres/Styles)", value = genreStyle)
+                    SpecItem(label = "Genre", value = genreStyle)
                 }
             }
         }
@@ -735,9 +740,10 @@ private fun ScansGalleryTab(
     isAmoledMode: Boolean,
     onImageClick: (String) -> Unit
 ) {
+    val strings = LocalStrings.current
     if (images.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("该版本暂未上传扫描切片图", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Text(strings.bookletEmptyHint, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
         return
     }
@@ -782,7 +788,7 @@ private fun ScansGalleryTab(
                         modifier = Modifier.align(Alignment.TopStart)
                     ) {
                         Text(
-                            text = if (index == 0) "封面 Front" else "切片 P.${index + 1}",
+                            text = if (index == 0) "Cover" else "P.${index + 1}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = Color.White.copy(alpha = 0.9f),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

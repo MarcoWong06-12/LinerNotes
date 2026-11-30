@@ -127,7 +127,7 @@ fun CdTracklistSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${deviceName ?: "山灵 EC Mini"} · 共 $effectiveCount 首曲目",
+                            text = "${deviceName ?: "Shanling EC Mini"} · ${String.format(Locale.getDefault(), strings.cdTrackCountLabel, effectiveCount)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = textSecondary,
                             maxLines = 1,
@@ -232,7 +232,7 @@ fun CdTracklistSheet(
                                 modifier = Modifier.padding(start = 6.dp)
                             ) {
                                 Text(
-                                    text = "曲目数不符 (${tracks.size}/$totalTracks)",
+                                    text = "${tracks.size}/$totalTracks",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -243,12 +243,14 @@ fun CdTracklistSheet(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
             } else {
-                // 未匹配唱片时的提示卡片
+                // 未匹配唱片时的快捷匹配卡片
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = glassSurfaceColor(isDark, isAmoledMode),
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bouncyClickable { isSearchSheetOpen = true }
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -258,18 +260,18 @@ fun CdTracklistSheet(
                             imageVector = Icons.Default.MusicNote,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "实体 CD 通常无曲名信息",
+                                text = strings.matchCdAlbumAction,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "点击右上角「识别与匹配此 CD」，可自动检索匹配完整歌曲名与双语歌词。",
+                                text = String.format(Locale.getDefault(), strings.cdTrackCountLabel, effectiveCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = textSecondary
                             )
@@ -440,7 +442,7 @@ private fun CdMatchOnlineSearchDialog(
         containerColor = glassSheetContainerColor(isDark, isAmoledMode),
         tonalElevation = 0.dp,
         title = {
-            Text("匹配 CD 专辑信息", fontWeight = FontWeight.Bold)
+            Text(strings.matchCdAlbumAction, fontWeight = FontWeight.Bold)
         },
         text = {
             Column(
@@ -448,13 +450,6 @@ private fun CdMatchOnlineSearchDialog(
                     .fillMaxWidth()
                     .heightIn(max = 480.dp)
             ) {
-                Text(
-                    text = "输入专辑名或歌手，系统将在线拉取曲目名称与双语歌词；标有「✨ 曲目数匹配」的即为此 CD 对应版本。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
                 // 搜索框
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -463,7 +458,7 @@ private fun CdMatchOnlineSearchDialog(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("搜索唱片名、歌手 (如: Nas / 周杰伦)") },
+                        placeholder = { Text(strings.searchAlbumHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                         trailingIcon = {
@@ -491,7 +486,7 @@ private fun CdMatchOnlineSearchDialog(
                         if (isSearching) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
-                            Text("搜索")
+                            Text(strings.searchActionBtn)
                         }
                     }
                 }
@@ -508,7 +503,7 @@ private fun CdMatchOnlineSearchDialog(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text("正在导入专辑信息并抓取双语歌词...", style = MaterialTheme.typography.bodySmall)
+                            Text(strings.searchingOnline, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 } else {
@@ -581,26 +576,27 @@ private fun CdMatchOnlineSearchDialog(
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
                                             if (isCountMatch) {
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Surface(
                                                     shape = CircleShape,
-                                                    color = Color(0xFF2E7D32),
+                                                    color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(horizontal = 2.dp)
                                                 ) {
-                                                    Text(
-                                                        text = "✨ 曲目数匹配 (${item.trackCount}首)",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                        color = Color.White,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.padding(3.dp).size(11.dp)
                                                     )
                                                 }
                                             }
                                         }
                                         Text(
-                                            text = "${item.artist} · ${item.releaseYear} · 共 ${item.trackCount} 首",
+                                            text = "${item.artist} · ${item.releaseYear} · ${String.format(Locale.getDefault(), strings.cdTrackCountLabel, item.trackCount)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

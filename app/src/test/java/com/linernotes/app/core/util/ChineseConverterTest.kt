@@ -49,4 +49,28 @@ class ChineseConverterTest {
         assertTrue(ChineseConverter.isTraditional("這是一段繁體中文歌詞"))
         assertFalse(ChineseConverter.isTraditional("这是一段简体中文歌词"))
     }
+
+    @Test
+    fun testMixedScriptNormalizationToSimplified() {
+        assertEquals(
+            "你知不知道你给我什么感觉?",
+            ChineseConverter.toSimplified("你知不知道你给我什麼感觉?")
+        )
+        assertEquals(
+            "台湾制作复制伙伴为难什么",
+            ChineseConverter.toSimplified("臺灣製作複製夥伴為難什麼")
+        )
+        assertEquals("么", ChineseConverter.toSimplified("麽"))
+    }
+
+    @Test
+    fun testTraditionalConversionAndTimestampPreservation() {
+        assertEquals(
+            "[00:45.12]為了你，我什麼都願意",
+            ChineseConverter.toTraditional("[00:45.12]为了你，我什么都愿意")
+        )
+        val asciiAndLrc = "[01:23.45]Hello World! 123 ABC_xyz (Live)"
+        assertEquals(asciiAndLrc, ChineseConverter.toTraditional(asciiAndLrc))
+        assertEquals(asciiAndLrc, ChineseConverter.toSimplified(asciiAndLrc))
+    }
 }

@@ -180,10 +180,10 @@ fun CdSyncSheet(
                             )
                             Text(
                                 text = when (connectionState) {
-                                    CdConnectionState.CONNECTED -> strings.cdSyncConnected
+                                    CdConnectionState.CONNECTED -> strings.cdSyncConnectedLabel
                                     CdConnectionState.CONNECTING -> strings.cdSyncConnecting
-                                    CdConnectionState.FAILED -> "连接失败"
-                                    CdConnectionState.DISCONNECTED -> strings.cdSyncDisconnected
+                                    CdConnectionState.FAILED -> strings.cdSyncFailedLabel
+                                    CdConnectionState.DISCONNECTED -> strings.cdSyncDisconnectedLabel
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -225,16 +225,10 @@ fun CdSyncSheet(
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (connectionState == CdConnectionState.CONNECTED) {
                         Text(
-                            text = "已连接设备: ${connectedDeviceName ?: "山灵 EC Mini"}",
+                            text = connectedDeviceName ?: "Shanling EC Mini",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "已建立双向控制通信，正在实时读取 CD 播放进度与音轨，歌词将自动同步精准滚动。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         BouncyButton(
@@ -269,16 +263,10 @@ fun CdSyncSheet(
                         }
                     } else {
                         Text(
-                            text = "连接山灵 CD 机（如 EC Mini / EC3 / EC Smart）",
+                            text = strings.cdSyncDisconnectedLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "通过 SyncLink RFCOMM 蓝牙通道同步播放状态，手机将化身数字双语歌词内页，实时跟随 CD 时间轴滚动。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         BouncyButton(
@@ -318,23 +306,27 @@ fun CdSyncSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "系统已配对蓝牙设备",
+                    text = "Bluetooth",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(
+                GlassIconButton(
                     onClick = {
                         try {
                             context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                         } catch (_: Exception) {}
                     },
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 32.dp
                 ) {
-                    Text("前往配对", style = MaterialTheme.typography.labelSmall)
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(
+                        Icons.Default.OpenInNew,
+                        contentDescription = "Bluetooth",
+                        tint = textPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
 
@@ -352,7 +344,7 @@ fun CdSyncSheet(
                         modifier = Modifier.padding(20.dp)
                     ) {
                         Text(
-                            text = "未发现已配对的蓝牙设备，请先在手机系统设置中配对山灵 CD 机",
+                            text = strings.cdSyncNotFound,
                             style = MaterialTheme.typography.bodySmall,
                             color = textSecondary
                         )
@@ -417,7 +409,7 @@ fun CdSyncSheet(
                                                     modifier = Modifier.padding(horizontal = 4.dp)
                                                 ) {
                                                     Text(
-                                                        text = "CD机",
+                                                        text = "CD",
                                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
@@ -440,7 +432,7 @@ fun CdSyncSheet(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                         modifier = Modifier.height(32.dp)
                                     ) {
-                                        Text("断开", style = MaterialTheme.typography.labelSmall)
+                                        Text(strings.cdSyncDisconnectAction, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 } else {
                                     BouncyTonalButton(
@@ -450,7 +442,7 @@ fun CdSyncSheet(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                                         modifier = Modifier.height(32.dp)
                                     ) {
-                                        Text("连接", style = MaterialTheme.typography.labelSmall)
+                                        Text(strings.cdSyncConnectAction, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 }
                             }

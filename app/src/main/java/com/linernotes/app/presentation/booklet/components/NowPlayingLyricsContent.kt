@@ -269,7 +269,7 @@ fun NowPlayingLyricsContent(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = strings.manualSearchLyricsBtn,
-                                tint = if (isDark) Color(0xFF1ED760) else Color(0xFF0A8F3F),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
@@ -332,10 +332,8 @@ fun NowPlayingLyricsContent(
     // 注意：LazyColumn 已設置 contentPadding(top = topFocalPadding)，因此 visibleItem.offset == 0 的座標原點
     // 本身就位於距離頂部 topFocalPadding (視口高度約 21%~22%) 的黃金焦點線上！
     // 切勿在 scrollDelta 中二次減去 focalTargetPx，否則會造成雙倍向下偏移 (21% + 32% = 53% 偏下)。
-    val minFocalDp = (screenHeightDp * 0.12f).coerceAtLeast(48.dp)
-    val focalTargetDp = (screenHeightDp * 0.21f).coerceIn(minFocalDp, 200.dp)
-    val topFocalPadding = focalTargetDp
-    val bottomFocalPadding = (screenHeightDp * 0.58f).coerceAtLeast(160.dp) + (if (showPlaybackControls) 120.dp else 40.dp)
+    val topFocalPadding = (screenHeightDp * 0.22f).coerceIn(104.dp, 210.dp)
+    val bottomFocalPadding = (screenHeightDp * 0.58f).coerceAtLeast(160.dp) + (if (showPlaybackControls) 168.dp else 40.dp)
 
     val songKey = "${trackState.trackEpoch}|${trackState.title}|${trackState.artist}"
     val lyricsStructureKey = remember(lyrics) {
@@ -548,8 +546,8 @@ fun NowPlayingLyricsContent(
         PaddingValues(top = topFocalPadding, bottom = bottomFocalPadding, start = 24.dp, end = 24.dp)
     }
 
-    val topFadeHeightPx = with(density) { 72.dp.toPx() }
-    val bottomFadeHeightPx = with(density) { (if (showPlaybackControls) 130.dp else 60.dp).toPx() }
+    val topFadeHeightPx = with(density) { 88.dp.toPx() }
+    val bottomFadeHeightPx = with(density) { (if (showPlaybackControls) 172.dp else 68.dp).toPx() }
     val topMaskBrush = remember(topFadeHeightPx) {
         Brush.verticalGradient(
             0f to Color.Transparent,
@@ -561,6 +559,8 @@ fun NowPlayingLyricsContent(
     val bottomMaskBrush = remember(bottomFadeHeightPx) {
         Brush.verticalGradient(
             0f to Color.White,
+            0.42f to Color.White.copy(alpha = 0.55f),
+            0.72f to Color.Transparent,
             1f to Color.Transparent,
             startY = 0f,
             endY = bottomFadeHeightPx
@@ -658,12 +658,12 @@ fun NowPlayingLyricsContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
+                    .height(88.dp)
                     .align(Alignment.TopCenter)
                     .background(
                         brush = Brush.verticalGradient(
-                            0.0f to Color.Black.copy(alpha = 0.85f),
-                            0.5f to Color.Black.copy(alpha = 0.40f),
+                            0.0f to Color.Black.copy(alpha = 0.88f),
+                            0.55f to Color.Black.copy(alpha = 0.42f),
                             1.0f to Color.Transparent
                         )
                     )
@@ -672,13 +672,14 @@ fun NowPlayingLyricsContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (showPlaybackControls) 130.dp else 56.dp)
+                    .height(if (showPlaybackControls) 172.dp else 68.dp)
                     .align(Alignment.BottomCenter)
                     .background(
                         brush = Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.5f to Color.Black.copy(alpha = 0.50f),
-                            1.0f to Color.Black.copy(alpha = 0.90f)
+                            0.35f to Color.Black.copy(alpha = 0.55f),
+                            0.72f to Color.Black.copy(alpha = 0.96f),
+                            1.0f to Color.Black
                         )
                     )
             )
@@ -799,7 +800,7 @@ fun NowPlayingLyricsContent(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    val actionAccent = if (isDark) Color(0xFF1ED760) else Color(0xFF0A8F3F)
+                    val actionAccent = MaterialTheme.colorScheme.primary
                     if (isRetryingTranslation) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(14.dp),
@@ -933,11 +934,14 @@ fun LyricLineRow(
     )
 
     val displayOriginal = remember(line.original, isTraditional) {
-        if (isTraditional) ChineseConverter.toTraditional(line.original) else line.original
+        if (isTraditional) ChineseConverter.toTraditional(line.original)
+        else if (!FuriganaEngine.isJapanese(line.original)) ChineseConverter.toSimplified(line.original)
+        else line.original
     }
 
     val displayTranslation = remember(line.translation, isTraditional) {
-        if (isTraditional) ChineseConverter.toTraditional(line.translation) else line.translation
+        if (isTraditional) ChineseConverter.toTraditional(line.translation)
+        else ChineseConverter.toSimplified(line.translation)
     }
 
     if (displayOriginal.isBlank() && displayTranslation.isBlank()) {
@@ -1182,10 +1186,23 @@ fun AppleMusicDualLayerLyricLine(
 ) {
     val cleanWords = remember(text, words, isTraditional) {
         val rawLine = LyricWordParser.cleanInlineTimestamps(text)
-        val referenceLine = (if (isTraditional) ChineseConverter.toTraditional(rawLine) else rawLine).trim()
+        val isJapaneseLine = FuriganaEngine.isJapanese(rawLine)
+        val referenceLine = (if (isTraditional) {
+            ChineseConverter.toTraditional(rawLine)
+        } else if (!isJapaneseLine) {
+            ChineseConverter.toSimplified(rawLine)
+        } else {
+            rawLine
+        }).trim()
         val cleaned = words.map {
             val raw = LyricWordParser.cleanInlineTimestamps(it.text)
-            val converted = if (isTraditional) ChineseConverter.toTraditional(raw) else raw
+            val converted = if (isTraditional) {
+                ChineseConverter.toTraditional(raw)
+            } else if (!isJapaneseLine) {
+                ChineseConverter.toSimplified(raw)
+            } else {
+                raw
+            }
             it.copy(text = converted)
         }.filter { it.text.isNotEmpty() }
 

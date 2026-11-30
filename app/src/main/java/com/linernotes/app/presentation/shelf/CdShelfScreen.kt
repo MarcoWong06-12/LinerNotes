@@ -141,7 +141,7 @@ fun CdShelfScreen(
                     lastBackPressTime = currentTime
                     Toast.makeText(
                         context,
-                        "再按一次退出 LinerNotes",
+                        strings.pressBackAgainToExit,
                         Toast.LENGTH_SHORT
                     ).show()
                 }

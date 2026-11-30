@@ -198,6 +198,7 @@ fun LinerNotesSettingsSheet(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
+                    .navigationBarsPadding()
                     .padding(top = 2.dp, bottom = 36.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -349,7 +350,7 @@ fun LinerNotesSettingsSheet(
 
                 SettingsSwitchRow(
                     title = strings.amoledModeLabel,
-                    subtitle = if (isDark) strings.amoledModeDesc else strings.amoledDarkOnlyHint,
+                    subtitle = if (isDark) null else strings.amoledDarkOnlyHint,
                     checked = isAmoledMode,
                     enabled = isDark,
                     isDark = isDark,
@@ -360,7 +361,6 @@ fun LinerNotesSettingsSheet(
 
                 SettingsSwitchRow(
                     title = strings.dynamicAuroraLabel,
-                    subtitle = strings.dynamicAuroraDesc,
                     checked = isDynamicAuroraEnabled,
                     isDark = isDark,
                     onCheckedChange = { onSetDynamicAuroraEnabled(!isDynamicAuroraEnabled) }
@@ -370,7 +370,6 @@ fun LinerNotesSettingsSheet(
 
                 SettingsSwitchRow(
                     title = strings.wordByWordLabel,
-                    subtitle = strings.wordByWordDesc,
                     checked = isWordByWordEnabled,
                     isDark = isDark,
                     onCheckedChange = { onSetWordByWordEnabled(!isWordByWordEnabled) }
@@ -605,9 +604,9 @@ fun LinerNotesSettingsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (effectiveScope == 0) strings.offsetScopeSongDesc else strings.offsetScopeGlobalDesc,
+                        text = if (effectiveScope == 0) strings.offsetScopeSong else strings.offsetScopeGlobal,
                         color = textSecondary,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontFamily = FontFamily.SansSerif,
                         modifier = Modifier.weight(1f)
                     )
@@ -1025,12 +1024,12 @@ fun LinerNotesSettingsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val colorPalette = listOf(
-                        0xFFFFFFFF.toInt(), // 纯白
-                        0xFFFFD54F.toInt(), // 暖金
-                        0xFF1ED760.toInt(), // 流行荧光绿
-                        0xFF00E5FF.toInt(), // 电光青
-                        0xFF81D4FA.toInt(), // 天空蓝
-                        0xFFF48FB1.toInt()  // 樱花粉
+                        0xFFFFFFFF.toInt(),
+                        0xFFFFD54F.toInt(),
+                        0xFF34C759.toInt(),
+                        0xFF00E5FF.toInt(),
+                        0xFF81D4FA.toInt(),
+                        0xFFF48FB1.toInt()
                     )
                     colorPalette.forEach { colorVal ->
                         val isSelected = currentTextColor == colorVal
@@ -1131,7 +1130,6 @@ fun LinerNotesSettingsSheet(
 
                 SettingsSwitchRow(
                     title = strings.floatingWordByWordLabel,
-                    subtitle = strings.floatingWordByWordDesc,
                     checked = isFloatingWordByWord,
                     isDark = isDark,
                     onCheckedChange = { floatingPrefs.isWordByWordEnabled = !isFloatingWordByWord }
@@ -1272,51 +1270,13 @@ fun LinerNotesSettingsSheet(
             }
 
             // API Tokens（Genius + Discogs 实体唱片库 + Musixmatch，默认折叠，按需展开）
-            val isEnUi = strings.themeModeSystem == "System Default"
-            val isJaUi = strings.themeModeSystem == "システム設定"
-            val isTradUi = isTraditionalChinese || strings.themeModeSystem == "跟隨系統"
-            val apiSectionTitle = when {
-                isEnUi -> "API Tokens (Optional)"
-                isJaUi -> "API トークン設定（任意）"
-                isTradUi -> "API 金鑰設定（可選）"
-                else -> "API 密钥配置（可选）"
-            }
-            val discogsTitle = when {
-                isEnUi -> "Discogs Personal Token"
-                isJaUi -> "Discogs トークン"
-                isTradUi -> "Discogs 唱片庫 Token"
-                else -> "Discogs 唱片库 Token"
-            }
-            val discogsDesc = when {
-                isEnUi -> "Works without a token (25 req/min). Add a Personal Access Token from discogs.com/settings/developers to raise the limit to 60 req/min."
-                isJaUi -> "トークン不要で検索可能（25回/分）。Personal Access Token を設定すると 60回/分 に拡張されます。"
-                isTradUi -> "預設免 Token 即可檢索（25 次/分）；於 discogs.com/settings/developers 申請 Personal Access Token 可提升限額至 60 次/分。"
-                else -> "默认免 Token 即可检索（25 次/分）；在 discogs.com/settings/developers 申请 Personal Access Token 可提升限额至 60 次/分。"
-            }
-            val discogsPlaceholder = when {
-                isEnUi -> "Paste Discogs Personal Access Token..."
-                isJaUi -> "Discogs Personal Access Token を入力..."
-                isTradUi -> "輸入 Discogs Personal Access Token..."
-                else -> "输入 Discogs Personal Access Token..."
-            }
-            val musixmatchTitle = when {
-                isEnUi -> "Musixmatch User Token"
-                isJaUi -> "Musixmatch トークン"
-                isTradUi -> "Musixmatch 金鑰"
-                else -> "Musixmatch Token"
-            }
-            val musixmatchDesc = when {
-                isEnUi -> "Built-in anonymous token included. Enter a custom usertoken if you encounter rate limits."
-                isJaUi -> "匿名トークン内蔵。制限回避用にカスタム usertoken を設定できます。"
-                isTradUi -> "內建匿名金鑰；如遇限流可填入自訂 usertoken。"
-                else -> "内置匿名密钥；如遇限流可填入自定义 usertoken。"
-            }
-            val musixmatchPlaceholder = when {
-                isEnUi -> "Paste Musixmatch usertoken..."
-                isJaUi -> "Musixmatch usertoken を入力..."
-                isTradUi -> "輸入 Musixmatch usertoken..."
-                else -> "输入 Musixmatch usertoken..."
-            }
+            val apiSectionTitle = "API Tokens"
+            val discogsTitle = "Discogs Token"
+            val discogsDesc = "discogs.com/settings/developers"
+            val discogsPlaceholder = "Discogs Personal Access Token..."
+            val musixmatchTitle = "Musixmatch Token"
+            val musixmatchDesc = ""
+            val musixmatchPlaceholder = "Musixmatch usertoken..."
 
             SettingsGroupCard(
                 title = apiSectionTitle,
@@ -1372,9 +1332,9 @@ fun LinerNotesSettingsSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // 搜索更换版本
                     Surface(
-                        color = if (isDark) Color(0xFF1E2028) else Color(0xFFE8EBF2),
+                        color = glassSurfaceColor(isDark, isAmoledMode, elevated = true),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.5.dp, cardBorder),
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)
@@ -1406,9 +1366,9 @@ fun LinerNotesSettingsSheet(
                     }
 
                     Surface(
-                        color = cardBg,
+                        color = glassSurfaceColor(isDark, isAmoledMode),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.5.dp, cardBorder),
+                        border = BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp)
@@ -1527,13 +1487,15 @@ private fun ApiTokenCollapsibleRow(
             exit = fadeOut(tween(140)) + shrinkVertically(tween(180))
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = description,
-                    color = textSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontFamily = FontFamily.SansSerif
-                )
+                if (description.isNotBlank()) {
+                    Text(
+                        text = description,
+                        color = textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontFamily = FontFamily.SansSerif
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

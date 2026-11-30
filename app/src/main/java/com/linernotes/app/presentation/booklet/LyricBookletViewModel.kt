@@ -155,14 +155,16 @@ class LyricBookletViewModel @Inject constructor(
                 )
             }
             bookletDao.insertPages(newEntities)
-            _uiState.update { it.copy(userMessage = "已成功添加 ${uris.size} 页内页画册") }
+            _uiState.update {
+                it.copy(userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_BOOKLET_PAGES_ADDED, uris.size))
+            }
         }
     }
 
     fun deleteBookletPage(pageId: Long) {
         viewModelScope.launch {
             bookletDao.deletePage(pageId)
-            _uiState.update { it.copy(userMessage = "已移除内页") }
+            _uiState.update { it.copy(userMessage = NowPlayingMessageKeys.MSG_BOOKLET_PAGE_REMOVED) }
         }
     }
 
@@ -756,13 +758,15 @@ class LyricBookletViewModel @Inject constructor(
             } else if (!track.originalLyrics.isNullOrBlank()) {
                 autoTranslateExistingTrack(track)
             } else if (!silentIfFailed && isCurrent()) {
-                _uiState.update { it.copy(userMessage = "未检索到该歌曲歌词，可尝试手动搜词") }
+                _uiState.update { it.copy(userMessage = NowPlayingMessageKeys.MSG_LYRICS_NOT_FOUND_TRY_MANUAL) }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!silentIfFailed && isCurrent()) {
-                _uiState.update { it.copy(userMessage = "匹配歌词遇到问题: ${e.message}") }
+                _uiState.update {
+                    it.copy(userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_LYRICS_MATCH_ERROR, e.message.orEmpty()))
+                }
             }
         } finally {
             if (isCurrent()) {
@@ -1217,7 +1221,10 @@ class LyricBookletViewModel @Inject constructor(
                 songOffsetMs = newSongOffset,
                 lyricOffsetMs = effectiveOffset,
                 activeLineIndex = activeIdx,
-                userMessage = "时间轴已校准: ${if (newSongOffset >= 0) "+$newSongOffset" else "$newSongOffset"} ms"
+                userMessage = NowPlayingMessageKeys.format(
+                    NowPlayingMessageKeys.MSG_OFFSET_CALIBRATED,
+                    if (newSongOffset >= 0) "+$newSongOffset" else "$newSongOffset"
+                )
             )
         }
         cdFloatingBridge.updateLyricOffsetMs(effectiveOffset)
@@ -1241,7 +1248,7 @@ class LyricBookletViewModel @Inject constructor(
                 songOffsetMs = 0L,
                 lyricOffsetMs = effectiveOffset,
                 activeLineIndex = activeIdx,
-                userMessage = "单曲时间轴校准已重置为 0ms"
+                userMessage = NowPlayingMessageKeys.MSG_OFFSET_RESET
             )
         }
         cdFloatingBridge.updateLyricOffsetMs(effectiveOffset)
@@ -1340,9 +1347,9 @@ class LyricBookletViewModel @Inject constructor(
             it.copy(
                 furiganaMode = nextMode,
                 userMessage = when (nextMode) {
-                    FuriganaMode.OFF -> "已关闭日语注音"
-                    FuriganaMode.HIRAGANA -> "已开启日文假名注音 (Furigana)"
-                    FuriganaMode.ROMAJI -> "已开启日文罗马音 (Romaji)"
+                    FuriganaMode.OFF -> NowPlayingMessageKeys.MSG_FURIGANA_OFF
+                    FuriganaMode.HIRAGANA -> NowPlayingMessageKeys.MSG_FURIGANA_HIRAGANA
+                    FuriganaMode.ROMAJI -> NowPlayingMessageKeys.MSG_FURIGANA_ROMAJI
                 }
             )
         }
@@ -1375,7 +1382,7 @@ class LyricBookletViewModel @Inject constructor(
             currentTrackIndex = _uiState.value.currentTrackIndex,
             forceRefresh = true
         )
-        _uiState.update { it.copy(userMessage = "已启动全专辑典故与翻译后台静默预热") }
+        _uiState.update { it.copy(userMessage = NowPlayingMessageKeys.MSG_ALBUM_PREWARM_STARTED) }
     }
 
     fun loadAnnotationsForCurrentTrack(forceRefresh: Boolean = false) {
@@ -1742,7 +1749,7 @@ class LyricBookletViewModel @Inject constructor(
                 it.copy(
                     isCdMatchAlbumOpen = false,
                     isCdTracklistOpen = false,
-                    userMessage = "已成功为当前 CD 匹配唱片《${album.title}》"
+                    userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_CD_ALBUM_MATCHED, album.title)
                 )
             }
             batchFetchOfficialLyricsAlbum()
@@ -1823,7 +1830,7 @@ class LyricBookletViewModel @Inject constructor(
                 originalLyrics = newOriginal,
                 translatedLyrics = newTranslated
             )
-            _uiState.update { it.copy(isEditingSheetOpen = false, userMessage = "校对已成功保存至本地") }
+            _uiState.update { it.copy(isEditingSheetOpen = false, userMessage = NowPlayingMessageKeys.MSG_MANUAL_EDITS_SAVED) }
         }
     }
 
@@ -2029,7 +2036,7 @@ class LyricBookletViewModel @Inject constructor(
         val artist = _uiState.value.albumWithTracks?.album?.artist ?: ""
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isTranslating = true, isLoadingLyrics = true, userMessage = "正在检索多源官方歌词...") }
+            _uiState.update { it.copy(isTranslating = true, isLoadingLyrics = true, userMessage = NowPlayingMessageKeys.MSG_FETCHING_OFFICIAL_LYRICS) }
             try {
                 val result = UnifiedLyricsService.fetchLyrics(
                     trackTitle = currentTrack.title,
@@ -2055,7 +2062,7 @@ class LyricBookletViewModel @Inject constructor(
 
                     val needsTranslation = shouldTranslateTrack(result.originalLyrics, officialLyrics)
                     if (needsTranslation && !result.isBilingual && aiPreferences.lyricsSource == AiPreferences.LyricsSourcePreference.AUTO_FIRST.code) {
-                        _uiState.update { it.copy(userMessage = "已匹配官方原版歌词，正在自动翻译...") }
+                        _uiState.update { it.copy(userMessage = NowPlayingMessageKeys.MSG_OFFICIAL_MATCHED_TRANSLATING) }
                         val transResult = translationService.translateTrack(
                             trackTitle = currentTrack.title,
                             originalLyrics = result.originalLyrics,
@@ -2076,22 +2083,22 @@ class LyricBookletViewModel @Inject constructor(
                                 originalLyrics = result.originalLyrics,
                                 translatedLyrics = finalLyrics
                             )
-                            _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "官方原版歌词已入库，翻译已同步补全！") }
+                            _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = NowPlayingMessageKeys.MSG_OFFICIAL_AND_TRANSLATION_SAVED) }
                         } else {
-                            _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "已检索到官方原版歌词（自动翻译暂未成功，可稍后重试）") }
+                            _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = NowPlayingMessageKeys.MSG_OFFICIAL_SAVED_TRANSLATION_FAILED) }
                         }
                     } else {
                         val msg = if (result.isBilingual && !officialLyrics.isNullOrBlank()) {
-                            "官方双语歌词已匹配并同步入库！"
+                            NowPlayingMessageKeys.MSG_OFFICIAL_BILINGUAL_SAVED
                         } else {
-                            "已检索到官方原版歌词"
+                            NowPlayingMessageKeys.MSG_OFFICIAL_ORIGINAL_SAVED
                         }
                         _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = msg) }
                     }
                 } else {
                     if (aiPreferences.lyricsSource == AiPreferences.LyricsSourcePreference.AUTO_FIRST.code && !currentTrack.originalLyrics.isNullOrBlank()) {
                         if (shouldTranslateTrack(currentTrack.originalLyrics, currentTrack.translatedLyrics)) {
-                            _uiState.update { it.copy(userMessage = "在线歌词库未检索到，正在自动回退机器翻译...") }
+                            _uiState.update { it.copy(userMessage = NowPlayingMessageKeys.MSG_FALLBACK_MACHINE_TRANSLATING) }
                             val transResult = translationService.translateTrack(
                                 trackTitle = currentTrack.title,
                                 originalLyrics = currentTrack.originalLyrics,
@@ -2112,21 +2119,27 @@ class LyricBookletViewModel @Inject constructor(
                                     originalLyrics = currentTrack.originalLyrics,
                                     translatedLyrics = finalLyrics
                                 )
-                                _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "翻译完成并已保存！") }
+                                _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = NowPlayingMessageKeys.MSG_TRANSLATION_SAVED) }
                             } else {
-                                _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "机器翻译暂未成功，请稍后重试") }
+                                _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = NowPlayingMessageKeys.MSG_MACHINE_TRANSLATION_FAILED) }
                             }
                         } else {
-                            _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "当前曲目无需额外翻译") }
+                            _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = NowPlayingMessageKeys.MSG_TRACK_NO_TRANSLATION_NEEDED) }
                         }
                     } else {
-                        _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "未检索到该歌曲歌词，可尝试切换歌词源或手动添加") }
+                        _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = NowPlayingMessageKeys.MSG_LYRICS_NOT_FOUND_TRY_SOURCE) }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isTranslating = false, isLoadingLyrics = false, userMessage = "匹配歌词遇到问题: ${e.message}") }
+                _uiState.update {
+                    it.copy(
+                        isTranslating = false,
+                        isLoadingLyrics = false,
+                        userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_LYRICS_MATCH_ERROR, e.message.orEmpty())
+                    )
+                }
             } finally {
                 _uiState.update { state ->
                     state.copy(
@@ -2151,11 +2164,25 @@ class LyricBookletViewModel @Inject constructor(
         if (tracks.isEmpty()) return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isTranslating = true, userMessage = "正在极速多源检索全辑官方歌词 (共 ${tracks.size} 首)...") }
+            _uiState.update {
+                it.copy(
+                    isTranslating = true,
+                    userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_BATCH_FETCHING_START, tracks.size)
+                )
+            }
             var matchedCount = 0
             try {
                 for ((index, track) in tracks.withIndex()) {
-                    _uiState.update { it.copy(userMessage = "正在检索 [${index + 1}/${tracks.size}] ${track.title}...") }
+                    _uiState.update {
+                        it.copy(
+                            userMessage = NowPlayingMessageKeys.format(
+                                NowPlayingMessageKeys.MSG_BATCH_FETCHING_PROGRESS,
+                                index + 1,
+                                tracks.size,
+                                track.title
+                            )
+                        )
+                    }
                     val result = UnifiedLyricsService.fetchLyrics(
                         trackTitle = track.title,
                         artistName = artist,
@@ -2183,13 +2210,22 @@ class LyricBookletViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isTranslating = false,
-                        userMessage = "全辑官方歌词匹配完成！已成功收录 $matchedCount / ${tracks.size} 首曲目"
+                        userMessage = NowPlayingMessageKeys.format(
+                            NowPlayingMessageKeys.MSG_BATCH_FETCHING_DONE,
+                            matchedCount,
+                            tracks.size
+                        )
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isTranslating = false, userMessage = "全辑匹配中途出错: ${e.message}") }
+                _uiState.update {
+                    it.copy(
+                        isTranslating = false,
+                        userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_BATCH_FETCHING_ERROR, e.message.orEmpty())
+                    )
+                }
             }
         }
     }
@@ -2208,12 +2244,12 @@ class LyricBookletViewModel @Inject constructor(
         _uiState.update { it.copy(isTranslateMenuOpen = false) }
         val currentTrack = getCurrentTrack() ?: return
         if (currentTrack.originalLyrics.isNullOrBlank()) {
-            _uiState.update { it.copy(userMessage = "当前曲目无歌词，无法进行翻译") }
+            _uiState.update { it.copy(userMessage = NowPlayingMessageKeys.MSG_NO_LYRICS_TO_TRANSLATE) }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isTranslating = true, userMessage = "正在逐行翻译歌词中...") }
+            _uiState.update { it.copy(isTranslating = true, userMessage = NowPlayingMessageKeys.MSG_TRANSLATING_LINE_BY_LINE) }
             try {
                 val result = translationService.translateTrack(
                     trackTitle = currentTrack.title,
@@ -2235,14 +2271,19 @@ class LyricBookletViewModel @Inject constructor(
                         originalLyrics = currentTrack.originalLyrics,
                         translatedLyrics = finalLyrics
                     )
-                    _uiState.update { it.copy(isTranslating = false, userMessage = "翻译完成并已对齐保存！") }
+                    _uiState.update { it.copy(isTranslating = false, userMessage = NowPlayingMessageKeys.MSG_TRANSLATION_ALIGNED_SAVED) }
                 } else {
-                    _uiState.update { it.copy(isTranslating = false, userMessage = "翻译暂未产出有效结果，已保留原有内容") }
+                    _uiState.update { it.copy(isTranslating = false, userMessage = NowPlayingMessageKeys.MSG_TRANSLATION_EMPTY_KEPT) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isTranslating = false, userMessage = "翻译遇到问题: ${e.message}") }
+                _uiState.update {
+                    it.copy(
+                        isTranslating = false,
+                        userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_TRANSLATION_ERROR, e.message.orEmpty())
+                    )
+                }
             }
         }
     }
@@ -2254,7 +2295,7 @@ class LyricBookletViewModel @Inject constructor(
         val hasTrackTrans = !currentTrack.translatedLyrics.isNullOrBlank() || !currentTrack.translatedTitle.isNullOrBlank()
         val hasEditorialTrans = _uiState.value.songStory != null || _uiState.value.lineAnnotations.isNotEmpty()
         if (!hasTrackTrans && !hasEditorialTrans) {
-            _uiState.update { it.copy(isTraditionalMode = toTraditional, userMessage = "当前曲目暂无译文可转换") }
+            _uiState.update { it.copy(isTraditionalMode = toTraditional, userMessage = NowPlayingMessageKeys.MSG_NO_TRANSLATION_TO_CONVERT) }
             return
         }
 
@@ -2328,7 +2369,11 @@ class LyricBookletViewModel @Inject constructor(
                     lineAnnotations = newAnnotations,
                     selectedAnnotation = newSelected,
                     isTraditionalMode = toTraditional,
-                    userMessage = if (toTraditional) "当前曲目与典故已成功转换为繁体中文" else "当前曲目与典故已成功转换为简体中文"
+                    userMessage = if (toTraditional) {
+                        NowPlayingMessageKeys.MSG_TRACK_CONVERTED_TRADITIONAL
+                    } else {
+                        NowPlayingMessageKeys.MSG_TRACK_CONVERTED_SIMPLIFIED
+                    }
                 )
             }
             syncFloatingLyricsToBridge()
@@ -2396,14 +2441,18 @@ class LyricBookletViewModel @Inject constructor(
             currentTrackRawAnnotations = updatedAnnots
             val lineMap = LyricFragmentMatcher.matchAnnotationsToLines(newAligned, updatedAnnots)
 
-            val targetType = if (toTraditional) "繁体中文" else "简体中文"
+            val msgKey = if (toTraditional) {
+                NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_TRADITIONAL_COUNT
+            } else {
+                NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_SIMPLIFIED_COUNT
+            }
             _uiState.update {
                 it.copy(
                     alignedLyrics = newAligned,
                     songStory = updatedStory,
                     lineAnnotations = lineMap,
                     isTraditionalMode = toTraditional,
-                    userMessage = "全辑共 $convertedCount 首曲目及典故已成功转换为$targetType"
+                    userMessage = NowPlayingMessageKeys.format(msgKey, convertedCount)
                 )
             }
             syncFloatingLyricsToBridge()
@@ -2463,7 +2512,7 @@ class LyricBookletViewModel @Inject constructor(
                     it.copy(
                         isDiscogsLoading = false,
                         discogsResults = results,
-                        userMessage = if (results.isEmpty() && !rawQuery.isNullOrBlank()) "未在 Discogs 找到匹配版本" else it.userMessage
+                        userMessage = if (results.isEmpty() && !rawQuery.isNullOrBlank()) NowPlayingMessageKeys.MSG_DISCOGS_NO_RESULTS else it.userMessage
                     )
                 }
             } catch (e: CancellationException) {
@@ -2472,7 +2521,7 @@ class LyricBookletViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isDiscogsLoading = false,
-                        userMessage = "Discogs 检索失败: ${e.message}"
+                        userMessage = NowPlayingMessageKeys.format(NowPlayingMessageKeys.MSG_DISCOGS_SEARCH_ERROR, e.message.orEmpty())
                     )
                 }
             }
@@ -2499,7 +2548,7 @@ class LyricBookletViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isDiscogsLoading = false,
-                        userMessage = "获取 Discogs 版本详情失败，请检查网络或配置 Token"
+                        userMessage = NowPlayingMessageKeys.MSG_DISCOGS_DETAIL_FAILED
                     )
                 }
                 return@launch
@@ -2592,7 +2641,11 @@ class LyricBookletViewModel @Inject constructor(
                     isDiscogsPickerOpen = false,
                     selectedDiscogsDetail = null,
                     isDiscogsDetailLoading = false,
-                    userMessage = "已成功切换至 [${detail.mediaType} · ${detail.country ?: "实体 CD"}] 压盘版本！"
+                    userMessage = NowPlayingMessageKeys.format(
+                        NowPlayingMessageKeys.MSG_DISCOGS_RELEASE_APPLIED,
+                        detail.mediaType,
+                        detail.country.orEmpty()
+                    )
                 )
             }
         }
@@ -2613,7 +2666,7 @@ class LyricBookletViewModel @Inject constructor(
                 it.copy(
                     isDiscogsDetailLoading = false,
                     selectedDiscogsDetail = detail,
-                    userMessage = if (detail == null) "获取版本详细信息失败，请检查网络或配置 Token" else it.userMessage
+                    userMessage = if (detail == null) NowPlayingMessageKeys.MSG_DISCOGS_DETAIL_FAILED else it.userMessage
                 )
             }
         }

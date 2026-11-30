@@ -15,6 +15,8 @@ object ChineseConverter {
         map['后'] = '後'
         map['里'] = '裡'
         map['着'] = '著'
+        map['为'] = '為'
+        map['么'] = '麼'
         map
     }
 
@@ -33,6 +35,13 @@ object ChineseConverter {
         map['藉'] = '借'
         map['昇'] = '升'
         map['髒'] = '脏'
+        map['麼'] = '么'
+        map['麽'] = '么'
+        map['為'] = '为'
+        map['臺'] = '台'
+        map['製'] = '制'
+        map['複'] = '复'
+        map['夥'] = '伙'
         map
     }
 

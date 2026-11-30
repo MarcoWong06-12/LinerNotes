@@ -3,8 +3,9 @@ package com.linernotes.app.presentation.booklet.components
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -22,8 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,12 +39,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -79,7 +80,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -87,7 +87,6 @@ import com.linernotes.app.core.bluetooth.CdConnectionState
 import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.core.playback.PlaybackClockState
 import com.linernotes.app.presentation.common.BouncyTonalButton
-import com.linernotes.app.presentation.common.GlassIconButton
 import com.linernotes.app.presentation.common.bouncyClickable
 import com.linernotes.app.presentation.common.bouncyIconClickable
 import com.linernotes.app.presentation.common.glassBorderBrush
@@ -131,8 +130,9 @@ fun SleekCompanionDock(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
+    val iconTint = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF1E202B)
+    val onPlayerTextSec = if (isDark) Color.White.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.60f)
     val primaryTextColor = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF15171E)
-    val secondaryTextColor = if (isDark) Color.White.copy(alpha = 0.64f) else Color(0xFF525866)
     val glassBorder = glassBorderBrush(isDark = isDark, isAmoledMode = isAmoledMode)
     val dockSurface = glassSurfaceColor(isDark = isDark, isAmoledMode = isAmoledMode, elevated = true)
 
@@ -144,68 +144,9 @@ fun SleekCompanionDock(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 24.dp, vertical = 4.dp)
     ) {
-        // 1. 轻盈可点击 CD 同步状态胶囊
-        Surface(
-            shape = CircleShape,
-            color = glassPillColor(
-                isDark = isDark,
-                isAmoledMode = isAmoledMode,
-                active = cdConnectionState == CdConnectionState.CONNECTED
-            ),
-            border = BorderStroke(0.5.dp, glassBorder),
-            shadowElevation = if (isDark) 8.dp else 4.dp,
-            modifier = Modifier
-                .padding(bottom = 8.dp)
-                .bouncyClickable(pressedScale = 0.94f) { onOpenCdSheet() }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-            ) {
-                if (cdConnectionState == CdConnectionState.CONNECTING) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(11.dp),
-                        strokeWidth = 1.8.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(6.5.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when (cdConnectionState) {
-                                    CdConnectionState.CONNECTED -> Color(0xFF34C759)
-                                    CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
-                                    else -> secondaryTextColor.copy(alpha = 0.65f)
-                                }
-                            )
-                    )
-                }
-                Text(
-                    text = when (cdConnectionState) {
-                        CdConnectionState.CONNECTED -> "已同步 CD: ${cdDeviceName ?: "山灵 EC Mini"}"
-                        CdConnectionState.CONNECTING -> strings.cdSyncConnecting
-                        CdConnectionState.FAILED -> "CD 连接失败 · 点击重试"
-                        CdConnectionState.DISCONNECTED -> "未连接 CD 机 · 点击连接"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (cdConnectionState == CdConnectionState.CONNECTED) FontWeight.SemiBold else FontWeight.Medium,
-                    color = when (cdConnectionState) {
-                        CdConnectionState.CONNECTED -> if (isDark) Color(0xFF8BE29E) else Color(0xFF157A34)
-                        CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
-                        else -> secondaryTextColor
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        // 2. 悬浮液态玻璃时间轴校准条
+        // 1. 可选悬浮液态玻璃时间轴微调条
         AnimatedVisibility(
             visible = showCalibration,
             enter = fadeIn(tween(180)) +
@@ -226,7 +167,9 @@ fun SleekCompanionDock(
                 color = dockSurface,
                 border = BorderStroke(0.5.dp, glassBorder),
                 shadowElevation = if (isDark) 12.dp else 6.dp,
-                modifier = Modifier.padding(bottom = 10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -234,22 +177,43 @@ fun SleekCompanionDock(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "时间轴微调: ${if (currentOffsetMs >= 0) "+$currentOffsetMs" else "$currentOffsetMs"} ms",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        if (currentOffsetMs != 0L) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
-                                text = "· 重置 (0ms)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = secondaryTextColor,
-                                modifier = Modifier.bouncyClickable { onResetOffset() }
+                                text = "${strings.timingCalibrationAction}: ${if (currentOffsetMs >= 0) "+$currentOffsetMs" else "$currentOffsetMs"} ms",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (currentOffsetMs != 0L) {
+                                Text(
+                                    text = "· ${strings.resetOffsetLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onPlayerTextSec,
+                                    modifier = Modifier.bouncyClickable { onResetOffset() }
+                                )
+                            }
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(glassPillColor(isDark = isDark, isAmoledMode = isAmoledMode))
+                                .bouncyIconClickable(pressedScale = 0.86f, onClick = onToggleCalibration)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = strings.closeBtn,
+                                tint = onPlayerTextSec,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -279,255 +243,219 @@ fun SleekCompanionDock(
             }
         }
 
-        // 3. 主液态玻璃播放坞 (Draw-phase 16Hz Scrubber + Momentum Transport Controls)
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = dockSurface,
-            border = BorderStroke(0.5.dp, glassBorder),
-            shadowElevation = if (isDark) 14.dp else 8.dp,
-            modifier = Modifier.fillMaxWidth()
+        // 2. 全宽无容器声学进度轨
+        CompanionProgressSlot(
+            playbackClockFlow = playbackClockFlow,
+            fallbackTrackEpoch = trackEpoch,
+            fallbackDurationMs = durationMs,
+            fallbackIsPlaying = isPlaying,
+            isDark = isDark,
+            onPlayerTextSec = onPlayerTextSec,
+            onSeek = onSeek,
+            modifier = Modifier.padding(bottom = 2.dp)
+        )
+
+        // 3. 对称五联无容器控制栏: [CD Sync 40dp] [Prev 44dp] [Hero Play 52dp] [Next 44dp] [Tracklist 40dp]
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp)
         ) {
-            Column(
+            // 1) CD Sync 图标 (40dp)
+            val syncBg by animateColorAsState(
+                targetValue = when (cdConnectionState) {
+                    CdConnectionState.CONNECTED -> if (isDark) Color.White.copy(alpha = 0.20f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    CdConnectionState.FAILED -> MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                    else -> Color.Transparent
+                },
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
+                label = "cdSyncBg"
+            )
+            val syncTint by animateColorAsState(
+                targetValue = when (cdConnectionState) {
+                    CdConnectionState.CONNECTED -> if (isDark) Color.White else MaterialTheme.colorScheme.primary
+                    CdConnectionState.FAILED -> MaterialTheme.colorScheme.error
+                    else -> iconTint.copy(alpha = 0.65f)
+                },
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
+                label = "cdSyncTint"
+            )
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(syncBg)
+                    .bouncyIconClickable(onClick = onOpenCdSheet)
             ) {
-                CompanionProgressSlot(
-                    playbackClockFlow = playbackClockFlow,
-                    fallbackTrackEpoch = trackEpoch,
-                    fallbackDurationMs = durationMs,
-                    fallbackIsPlaying = isPlaying,
-                    isDark = isDark,
-                    onPlayerTextSec = secondaryTextColor,
-                    onSeek = onSeek
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // 左侧曲目信息（点击呼出 CD 曲目列表）
-                    Column(
-                        horizontalAlignment = Alignment.Start,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .bouncyClickable(pressedScale = 0.97f) { onOpenCdTracklist() }
-                            .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start
-                        ) {
-                            if (cdConnectionState == CdConnectionState.CONNECTED) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                    modifier = Modifier.padding(end = 5.dp)
-                                ) {
-                                    Text(
-                                        text = "CD",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = if (trackTitle.isNotBlank()) {
-                                    if (totalTracks > 0) "$trackNumber. $trackTitle" else trackTitle
-                                } else {
-                                    "Track $trackNumber"
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = primaryTextColor
-                            )
-                        }
-                        if (!translatedTitle.isNullOrBlank()) {
-                            Text(
-                                text = translatedTitle,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = secondaryTextColor
-                            )
-                        }
-                    }
-
-                    // 右侧弹性传输控制组
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        // 上一曲（向左方向动量回弹）
+                if (cdConnectionState == CdConnectionState.CONNECTING) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (cdConnectionState == CdConnectionState.CONNECTED) {
+                            Icons.Default.BluetoothConnected
+                        } else {
+                            Icons.Default.Bluetooth
+                        },
+                        contentDescription = strings.cdSyncTitle,
+                        tint = syncTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    if (cdConnectionState == CdConnectionState.CONNECTED) {
                         Box(
-                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(34.dp)
-                                .graphicsLayer {
-                                    translationX = prevNudgeX.value
-                                    alpha = if (hasPrevious) 1f else 0.34f
-                                }
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 6.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
-                                .background(glassPillColor(isDark = isDark, isAmoledMode = isAmoledMode))
-                                .border(0.5.dp, glassBorder, CircleShape)
-                                .bouncyIconClickable(enabled = hasPrevious, pressedScale = 0.84f) {
-                                    try {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    } catch (_: Exception) {}
-                                    scope.launch {
-                                        prevNudgeX.snapTo(-14f)
-                                        prevNudgeX.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f)
-                                        )
-                                    }
-                                    onPrevious()
-                                }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SkipPrevious,
-                                contentDescription = strings.prevTrack,
-                                tint = primaryTextColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        // 核心播放/暂停按钮（Hero Morph）
-                        val playInteractionSource = remember { MutableInteractionSource() }
-                        val isPlayPressed by playInteractionSource.collectIsPressedAsState()
-                        val heroScale by animateFloatAsState(
-                            targetValue = if (isPlayPressed) 0.88f else if (isPlaying) 1.04f else 1.0f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
-                            label = "dockHeroPlayScale"
+                                .background(Color(0xFF34C759))
                         )
-                        val iconRotation by animateFloatAsState(
-                            targetValue = if (isPlaying) 0f else -8f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-                            label = "dockHeroIconRotation"
-                        )
-
-                        Surface(
-                            onClick = {
-                                try {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                } catch (_: Exception) {}
-                                onTogglePlay()
-                            },
-                            interactionSource = playInteractionSource,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            shadowElevation = if (isDark) 8.dp else 5.dp,
-                            modifier = Modifier
-                                .padding(horizontal = 1.dp)
-                                .size(44.dp)
-                                .graphicsLayer {
-                                    scaleX = heroScale
-                                    scaleY = heroScale
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                AnimatedContent(
-                                    targetState = isPlaying,
-                                    transitionSpec = {
-                                        (fadeIn(tween(150)) +
-                                            scaleIn(
-                                                initialScale = 0.68f,
-                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f)
-                                            )) togetherWith
-                                            (fadeOut(tween(110)) + scaleOut(targetScale = 0.68f))
-                                    },
-                                    label = "dockPlayPauseMorph"
-                                ) { playing ->
-                                    Icon(
-                                        imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (playing) strings.cdCompanionPause else strings.cdCompanionPlay,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier
-                                            .size(23.dp)
-                                            .graphicsLayer { rotationZ = iconRotation }
-                                    )
-                                }
-                            }
-                        }
-
-                        // 下一曲（向右方向动量回弹）
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .graphicsLayer {
-                                    translationX = nextNudgeX.value
-                                    alpha = if (hasNext) 1f else 0.34f
-                                }
-                                .clip(CircleShape)
-                                .background(glassPillColor(isDark = isDark, isAmoledMode = isAmoledMode))
-                                .border(0.5.dp, glassBorder, CircleShape)
-                                .bouncyIconClickable(enabled = hasNext, pressedScale = 0.84f) {
-                                    try {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    } catch (_: Exception) {}
-                                    scope.launch {
-                                        nextNudgeX.snapTo(14f)
-                                        nextNudgeX.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f)
-                                        )
-                                    }
-                                    onNext()
-                                }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SkipNext,
-                                contentDescription = strings.nextTrack,
-                                tint = primaryTextColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        // 曲目列表按钮
-                        GlassIconButton(
-                            onClick = onOpenCdTracklist,
-                            isDark = isDark,
-                            isAmoledMode = isAmoledMode,
-                            size = 34.dp
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.QueueMusic,
-                                contentDescription = strings.cdTracklistTitle,
-                                tint = primaryTextColor,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-
-                        // 时间轴微调按钮
-                        GlassIconButton(
-                            onClick = onToggleCalibration,
-                            isDark = isDark,
-                            isAmoledMode = isAmoledMode,
-                            isActive = showCalibration,
-                            activeContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                            size = 34.dp
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Tune,
-                                contentDescription = "Tune",
-                                tint = if (showCalibration) MaterialTheme.colorScheme.primary else primaryTextColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
                     }
                 }
+            }
+
+            // 2) 上一曲 (44dp, 向左动量回弹)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .graphicsLayer {
+                        translationX = prevNudgeX.value
+                        alpha = if (hasPrevious) 1f else 0.34f
+                    }
+                    .clip(CircleShape)
+                    .bouncyIconClickable(enabled = hasPrevious) {
+                        try {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } catch (_: Exception) {}
+                        scope.launch {
+                            prevNudgeX.snapTo(-14f)
+                            prevNudgeX.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f)
+                            )
+                        }
+                        onPrevious()
+                    }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SkipPrevious,
+                    contentDescription = strings.prevTrack,
+                    tint = iconTint,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+
+            // 3) 核心中央 Hero 播放/暂停白瓷圆钮 (52dp)
+            val heroScale by animateFloatAsState(
+                targetValue = if (isPlaying) 1.04f else 1.0f,
+                animationSpec = spring(dampingRatio = 0.76f, stiffness = 460f),
+                label = "dockHeroPlayScale"
+            )
+            val heroElevation by animateDpAsState(
+                targetValue = if (isPlaying) 12.dp else 4.dp,
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 400f),
+                label = "dockHeroPlayElevation"
+            )
+            val iconRotation by animateFloatAsState(
+                targetValue = if (isPlaying) 0f else -12f,
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = 520f),
+                label = "dockHeroIconRotation"
+            )
+            Surface(
+                color = if (isDark) Color.White else Color(0xFF19191C),
+                shape = CircleShape,
+                shadowElevation = heroElevation,
+                modifier = Modifier
+                    .size(52.dp)
+                    .graphicsLayer {
+                        scaleX = heroScale
+                        scaleY = heroScale
+                    }
+                    .bouncyIconClickable(pressedScale = 0.88f) {
+                        try {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } catch (_: Exception) {}
+                        onTogglePlay()
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    AnimatedContent(
+                        targetState = isPlaying,
+                        transitionSpec = {
+                            (fadeIn(tween(130, easing = LinearOutSlowInEasing)) +
+                                scaleIn(
+                                    initialScale = 0.65f,
+                                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 580f)
+                                )) togetherWith
+                                (fadeOut(tween(100)) + scaleOut(targetScale = 0.65f))
+                        },
+                        label = "dockPlayPauseMorph"
+                    ) { playing ->
+                        Icon(
+                            imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (playing) strings.cdCompanionPause else strings.cdCompanionPlay,
+                            tint = if (isDark) Color(0xFF0F1118) else Color.White,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .graphicsLayer { rotationZ = if (playing) 0f else iconRotation }
+                        )
+                    }
+                }
+            }
+
+            // 4) 下一曲 (44dp, 向右动量回弹)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .graphicsLayer {
+                        translationX = nextNudgeX.value
+                        alpha = if (hasNext) 1f else 0.34f
+                    }
+                    .clip(CircleShape)
+                    .bouncyIconClickable(enabled = hasNext) {
+                        try {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } catch (_: Exception) {}
+                        scope.launch {
+                            nextNudgeX.snapTo(14f)
+                            nextNudgeX.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f)
+                            )
+                        }
+                        onNext()
+                    }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SkipNext,
+                    contentDescription = strings.nextTrack,
+                    tint = iconTint,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+
+            // 5) CD 曲目列表图标 (40dp)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .bouncyIconClickable(onClick = onOpenCdTracklist)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.QueueMusic,
+                    contentDescription = strings.cdTracklistTitle,
+                    tint = iconTint.copy(alpha = 0.72f),
+                    modifier = Modifier.size(21.dp)
+                )
             }
         }
     }
@@ -541,7 +469,8 @@ private fun CompanionProgressSlot(
     fallbackIsPlaying: Boolean,
     isDark: Boolean,
     onPlayerTextSec: Color,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val clock by playbackClockFlow.collectAsStateWithLifecycle()
     val effectiveEpoch = if (clock.trackEpoch > 0L) clock.trackEpoch else fallbackTrackEpoch
@@ -569,7 +498,8 @@ private fun CompanionProgressSlot(
         clockState = resolvedClock,
         isDark = isDark,
         onPlayerTextSec = onPlayerTextSec,
-        onSeekTo = onSeek
+        onSeekTo = onSeek,
+        modifier = modifier
     )
 }
 

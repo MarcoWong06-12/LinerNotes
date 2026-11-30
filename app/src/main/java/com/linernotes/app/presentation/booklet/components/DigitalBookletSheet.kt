@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.data.local.entity.AlbumEntity
 import com.linernotes.app.data.local.entity.BookletPageEntity
 import com.linernotes.app.data.local.entity.TrackEntity
@@ -63,6 +64,7 @@ fun DigitalBookletSheet(
     onOpenDiscogsPicker: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) } // 0: 画册阅览, 1: 演职员表 (Credits)
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -104,7 +106,7 @@ fun DigitalBookletSheet(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        text = "实体 CD 内页画册 & 演职员表",
+                        text = strings.bookletPagesTitle,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = textPrimary,
                         maxLines = 1,
@@ -127,7 +129,7 @@ fun DigitalBookletSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = strings.closeBtn,
                         tint = textPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp)
                     )
@@ -137,8 +139,8 @@ fun DigitalBookletSheet(
             // Tab 切换：Liquid Glass 分段控制器
             AppleSegmentedControl(
                 items = listOf(
-                    0 to "原版画册 (${if (pages.isEmpty()) "封套" else "${pages.size}P"})",
-                    1 to "演职人员 Credits"
+                    0 to "${strings.bookletPagesTitle}${if (pages.isEmpty()) "" else " (${pages.size})"}",
+                    1 to "Credits"
                 ),
                 selectedItem = selectedTab,
                 onItemSelected = { selectedTab = it },
@@ -205,6 +207,7 @@ private fun BookletPagesViewer(
     onAddMore: () -> Unit,
     onDeletePage: (Long) -> Unit
 ) {
+    val strings = LocalStrings.current
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
     val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
     val displayPages = remember(pages, album?.coverUrl) {
@@ -229,15 +232,10 @@ private fun BookletPagesViewer(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "暂无实体画册扫描件",
+                    text = strings.bookletEmptyHint,
                     style = MaterialTheme.typography.titleMedium,
-                    color = textPrimary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "导入 CD 内页展开折页、写真集或封底扫描件",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = textSecondary
+                    color = textPrimary,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(20.dp))
                 BouncyButton(
@@ -247,7 +245,7 @@ private fun BookletPagesViewer(
                 ) {
                     Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("导入内页扫描切片")
+                    Text(strings.bookletAddPageAction)
                 }
             }
         }
@@ -292,9 +290,9 @@ private fun BookletPagesViewer(
                         ) {
                             Text(
                                 text = when (page.pageType) {
-                                    "COVER_FRONT" -> "封面 Cover"
-                                    "COVER_BACK" -> "封底 Back"
-                                    "CREDITS" -> "演职员 Credits"
+                                    "COVER_FRONT" -> "Cover"
+                                    "COVER_BACK" -> "Back"
+                                    "CREDITS" -> "Credits"
                                     else -> "P.${pageIndex + 1}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
@@ -355,7 +353,7 @@ private fun BookletPagesViewer(
                 ) {
                     Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("添加切页", style = MaterialTheme.typography.labelSmall)
+                    Text(strings.bookletAddPageAction, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -373,6 +371,7 @@ private fun BookletCreditsRoll(
     isAmoledMode: Boolean,
     onOpenDiscogsPicker: (() -> Unit)? = null
 ) {
+    val strings = LocalStrings.current
     val scrollState = rememberScrollState()
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
     val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
@@ -418,24 +417,24 @@ private fun BookletCreditsRoll(
                         ) {
                             Icon(Icons.Default.DiscFull, contentDescription = null, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("切换版本", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(strings.discogsPickerTitle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    CreditRow(label = "媒介规格", value = album?.mediaType ?: "Compact Disc (CD)")
-                    CreditRow(label = "音频规格", value = album?.audioQuality ?: "Red Book Audio 16-bit / 44.1kHz")
+                    CreditRow(label = strings.mediaTypeLabel, value = album?.mediaType ?: "Compact Disc (CD)")
+                    CreditRow(label = "Audio", value = album?.audioQuality ?: "Red Book 16-bit / 44.1kHz")
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    CreditRow(label = "发行厂牌", value = album?.label?.takeIf { it.isNotBlank() } ?: "Original Release")
-                    CreditRow(label = "发行年份", value = album?.releaseYear ?: "Unknown")
+                    CreditRow(label = "Label", value = album?.label?.takeIf { it.isNotBlank() } ?: "Original Release")
+                    CreditRow(label = strings.releaseDateLabel, value = album?.releaseYear ?: "Unknown")
                 }
                 if (!album?.barcode.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    CreditRow(label = "条形码 / 唱片编码", value = album.barcode!!)
+                    CreditRow(label = strings.barcodeLabel, value = album.barcode!!)
                 }
             }
         }

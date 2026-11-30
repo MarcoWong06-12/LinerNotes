@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DiscFull
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.data.remote.DiscogsReleaseSummary
 import com.linernotes.app.presentation.common.*
 
@@ -51,23 +53,31 @@ fun DiscogsReleasePickerSheet(
     onViewDetail: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf(initialQuery) }
-    var selectedFilter by remember { mutableStateOf("全部") }
+    var selectedFilterKey by remember { mutableStateOf("ALL") }
     val keyboardController = LocalSoftwareKeyboardController.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
     val textSecondary = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF1C1C1E).copy(alpha = 0.62f)
 
-    val filters = listOf("全部", "🇯🇵 日本版", "🇺🇸 美版", "🇪🇺 欧版", "发烧规格 (SHM/SACD)", "纸套复刻 (Mini-LP)")
+    val filters = listOf(
+        "ALL" to strings.filterAll,
+        "JP" to "🇯🇵 JP",
+        "US" to "🇺🇸 US",
+        "EU" to "🇪🇺 EU",
+        "AUDIOPHILE" to "SHM / SACD",
+        "MINI_LP" to "Mini-LP"
+    )
 
-    val filteredResults = remember(results, selectedFilter) {
-        when (selectedFilter) {
-            "🇯🇵 日本版" -> results.filter { it.country.equals("Japan", ignoreCase = true) || it.primaryFormat == "SHM-CD" || it.primaryFormat == "BSCD2" }
-            "🇺🇸 美版" -> results.filter { it.country.equals("US", ignoreCase = true) || it.country.equals("United States", ignoreCase = true) }
-            "🇪🇺 欧版" -> results.filter { it.country.equals("Europe", ignoreCase = true) || it.country.equals("UK", ignoreCase = true) || it.country.equals("Germany", ignoreCase = true) }
-            "发烧规格 (SHM/SACD)" -> results.filter { it.primaryFormat in listOf("SHM-CD", "SACD", "XRCD", "BSCD2", "HDCD") }
-            "纸套复刻 (Mini-LP)" -> results.filter { it.primaryFormat.contains("纸套") || it.primaryFormat.contains("Mini-LP") || it.formats.any { f -> f.contains("Paper Sleeve", ignoreCase = true) } }
+    val filteredResults = remember(results, selectedFilterKey) {
+        when (selectedFilterKey) {
+            "JP" -> results.filter { it.country.equals("Japan", ignoreCase = true) || it.primaryFormat == "SHM-CD" || it.primaryFormat == "BSCD2" }
+            "US" -> results.filter { it.country.equals("US", ignoreCase = true) || it.country.equals("United States", ignoreCase = true) }
+            "EU" -> results.filter { it.country.equals("Europe", ignoreCase = true) || it.country.equals("UK", ignoreCase = true) || it.country.equals("Germany", ignoreCase = true) }
+            "AUDIOPHILE" -> results.filter { it.primaryFormat in listOf("SHM-CD", "SACD", "XRCD", "BSCD2", "HDCD") }
+            "MINI_LP" -> results.filter { it.primaryFormat.contains("Mini-LP", ignoreCase = true) || it.primaryFormat.contains("纸套") || it.formats.any { f -> f.contains("Paper Sleeve", ignoreCase = true) } }
             else -> results
         }
     }
@@ -121,14 +131,14 @@ fun DiscogsReleasePickerSheet(
                     }
                     Column {
                         Text(
-                            text = "实体 CD 版本库 · Discogs",
+                            text = strings.discogsPickerTitle,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "查找不同国家压盘、日版特典、厂牌及唱片编号",
+                            text = "Discogs",
                             style = MaterialTheme.typography.bodySmall,
                             color = textSecondary,
                             maxLines = 1,
@@ -145,7 +155,7 @@ fun DiscogsReleasePickerSheet(
                 ) {
                     Icon(
                         Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = strings.closeBtn,
                         tint = textPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp)
                     )
@@ -159,14 +169,14 @@ fun DiscogsReleasePickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
-                placeholder = { Text("搜索唱片名、艺术家或条形码/CatNo...", fontSize = 14.sp) },
+                placeholder = { Text(strings.searchAlbumHint, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = {
                     Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
                     }
                 },
@@ -196,8 +206,8 @@ fun DiscogsReleasePickerSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                filters.forEach { filter ->
-                    val isSelected = selectedFilter == filter
+                filters.forEach { (filterKey, filterLabel) ->
+                    val isSelected = selectedFilterKey == filterKey
                     Surface(
                         color = glassPillColor(isDark, isAmoledMode, active = isSelected),
                         shape = CircleShape,
@@ -206,10 +216,10 @@ fun DiscogsReleasePickerSheet(
                         } else {
                             BorderStroke(0.5.dp, glassBorderBrush(isDark, isAmoledMode))
                         },
-                        modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { selectedFilter = filter }
+                        modifier = Modifier.bouncyClickable(pressedScale = 0.94f) { selectedFilterKey = filterKey }
                     ) {
                         Text(
-                            text = filter,
+                            text = filterLabel,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (isSelected) textPrimary else textSecondary,
@@ -236,7 +246,7 @@ fun DiscogsReleasePickerSheet(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "正在从 Discogs 检索全球实体 CD 版本...",
+                            text = strings.discogsSearching,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -261,19 +271,13 @@ fun DiscogsReleasePickerSheet(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (results.isEmpty()) "未找到相关实体 CD 版本" else "在当前筛选条件下无版本",
+                            text = strings.discogsEmptyHint,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "尝试修改搜索词或清空筛选条件重新检索",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         Spacer(modifier = Modifier.height(16.dp))
                         BouncyTonalButton(onClick = { onSearch(searchQuery) }) {
-                            Text("重新检索")
+                            Text(strings.retryBtn)
                         }
                     }
                 }
@@ -312,6 +316,7 @@ private fun DiscogsReleaseCard(
     onSelect: () -> Unit,
     onViewDetail: () -> Unit
 ) {
+    val strings = LocalStrings.current
     val textPrimary = if (isDark) Color.White else Color(0xFF1C1C1E)
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -377,18 +382,18 @@ private fun DiscogsReleaseCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(4.dp),
-                        color = when (release.primaryFormat) {
-                            "SHM-CD", "SACD", "XRCD", "BSCD2" -> MaterialTheme.colorScheme.primaryContainer
-                            "Digipak CD", "Mini-LP 纸套 CD" -> MaterialTheme.colorScheme.secondaryContainer
+                        color = when {
+                            release.primaryFormat in listOf("SHM-CD", "SACD", "XRCD", "BSCD2") -> MaterialTheme.colorScheme.primaryContainer
+                            release.primaryFormat.contains("Digipak", ignoreCase = true) || release.primaryFormat.contains("Mini-LP", ignoreCase = true) -> MaterialTheme.colorScheme.secondaryContainer
                             else -> MaterialTheme.colorScheme.surfaceContainerHighest
                         }
                     ) {
                         Text(
                             text = release.primaryFormat,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                            color = when (release.primaryFormat) {
-                                "SHM-CD", "SACD", "XRCD", "BSCD2" -> MaterialTheme.colorScheme.primary
-                                "Digipak CD", "Mini-LP 纸套 CD" -> MaterialTheme.colorScheme.secondary
+                            color = when {
+                                release.primaryFormat in listOf("SHM-CD", "SACD", "XRCD", "BSCD2") -> MaterialTheme.colorScheme.primary
+                                release.primaryFormat.contains("Digipak", ignoreCase = true) || release.primaryFormat.contains("Mini-LP", ignoreCase = true) -> MaterialTheme.colorScheme.secondary
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -396,15 +401,15 @@ private fun DiscogsReleaseCard(
                     }
 
                     val countryFlag = when (release.country?.lowercase()) {
-                        "japan" -> "🇯🇵 日本"
-                        "us", "united states" -> "🇺🇸 美国"
-                        "europe" -> "🇪🇺 欧洲"
-                        "uk", "united kingdom" -> "🇬🇧 英国"
-                        "germany" -> "🇩🇪 德国"
-                        "france" -> "🇫🇷 法国"
-                        "taiwan" -> "🇹🇼 台湾"
-                        "hong kong" -> "🇭🇰 香港"
-                        else -> release.country ?: ""
+                        "japan" -> "🇯🇵 JP"
+                        "us", "united states" -> "🇺🇸 US"
+                        "europe" -> "🇪🇺 EU"
+                        "uk", "united kingdom" -> "🇬🇧 UK"
+                        "germany" -> "🇩🇪 DE"
+                        "france" -> "🇫🇷 FR"
+                        "taiwan" -> "🇹🇼 TW"
+                        "hong kong" -> "🇭🇰 HK"
+                        else -> release.country?.takeIf { it.isNotBlank() } ?: strings.discogsCountryUnknown
                     }
                     if (countryFlag.isNotBlank()) {
                         Text(
@@ -481,17 +486,18 @@ private fun DiscogsReleaseCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                BouncyTonalButton(
+                GlassIconButton(
                     onClick = onViewDetail,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = glassPillColor(isDark, isAmoledMode),
-                        contentColor = textPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.height(36.dp)
+                    isDark = isDark,
+                    isAmoledMode = isAmoledMode,
+                    size = 34.dp
                 ) {
-                    Text("详情", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = textPrimary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
 
                 BouncyButton(
@@ -500,7 +506,7 @@ private fun DiscogsReleaseCard(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(36.dp)
                 ) {
-                    Text("选用", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(strings.applyBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

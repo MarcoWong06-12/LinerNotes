@@ -34,6 +34,58 @@ object NowPlayingMessageKeys {
     const val MSG_ALBUM_LYRICS_UPDATED = "msg_album_lyrics_updated"
     const val MSG_ALBUM_CONVERTED_TRADITIONAL = "msg_album_converted_traditional"
     const val MSG_ALBUM_CONVERTED_SIMPLIFIED = "msg_album_converted_simplified"
+    const val MSG_BOOKLET_PAGES_ADDED = "msg_booklet_pages_added"
+    const val MSG_BOOKLET_PAGE_REMOVED = "msg_booklet_page_removed"
+    const val MSG_LYRICS_NOT_FOUND_TRY_MANUAL = "msg_lyrics_not_found_try_manual"
+    const val MSG_LYRICS_MATCH_ERROR = "msg_lyrics_match_error"
+    const val MSG_OFFSET_CALIBRATED = "msg_offset_calibrated"
+    const val MSG_OFFSET_RESET = "msg_offset_reset"
+    const val MSG_FURIGANA_OFF = "msg_furigana_off"
+    const val MSG_FURIGANA_HIRAGANA = "msg_furigana_hiragana"
+    const val MSG_FURIGANA_ROMAJI = "msg_furigana_romaji"
+    const val MSG_ALBUM_PREWARM_STARTED = "msg_album_prewarm_started"
+    const val MSG_CD_ALBUM_MATCHED = "msg_cd_album_matched"
+    const val MSG_MANUAL_EDITS_SAVED = "msg_manual_edits_saved"
+    const val MSG_FETCHING_OFFICIAL_LYRICS = "msg_fetching_official_lyrics"
+    const val MSG_OFFICIAL_MATCHED_TRANSLATING = "msg_official_matched_translating"
+    const val MSG_OFFICIAL_AND_TRANSLATION_SAVED = "msg_official_and_translation_saved"
+    const val MSG_OFFICIAL_SAVED_TRANSLATION_FAILED = "msg_official_saved_translation_failed"
+    const val MSG_OFFICIAL_BILINGUAL_SAVED = "msg_official_bilingual_saved"
+    const val MSG_OFFICIAL_ORIGINAL_SAVED = "msg_official_original_saved"
+    const val MSG_FALLBACK_MACHINE_TRANSLATING = "msg_fallback_machine_translating"
+    const val MSG_TRANSLATION_SAVED = "msg_translation_saved"
+    const val MSG_MACHINE_TRANSLATION_FAILED = "msg_machine_translation_failed"
+    const val MSG_TRACK_NO_TRANSLATION_NEEDED = "msg_track_no_translation_needed"
+    const val MSG_LYRICS_NOT_FOUND_TRY_SOURCE = "msg_lyrics_not_found_try_source"
+    const val MSG_BATCH_FETCHING_START = "msg_batch_fetching_start"
+    const val MSG_BATCH_FETCHING_PROGRESS = "msg_batch_fetching_progress"
+    const val MSG_BATCH_FETCHING_DONE = "msg_batch_fetching_done"
+    const val MSG_BATCH_FETCHING_ERROR = "msg_batch_fetching_error"
+    const val MSG_NO_LYRICS_TO_TRANSLATE = "msg_no_lyrics_to_translate"
+    const val MSG_TRANSLATING_LINE_BY_LINE = "msg_translating_line_by_line"
+    const val MSG_TRANSLATION_ALIGNED_SAVED = "msg_translation_aligned_saved"
+    const val MSG_TRANSLATION_EMPTY_KEPT = "msg_translation_empty_kept"
+    const val MSG_TRANSLATION_ERROR = "msg_translation_error"
+    const val MSG_NO_TRANSLATION_TO_CONVERT = "msg_no_translation_to_convert"
+    const val MSG_TRACK_CONVERTED_TRADITIONAL = "msg_track_converted_traditional"
+    const val MSG_TRACK_CONVERTED_SIMPLIFIED = "msg_track_converted_simplified"
+    const val MSG_ALBUM_CONVERTED_TRADITIONAL_COUNT = "msg_album_converted_traditional_count"
+    const val MSG_ALBUM_CONVERTED_SIMPLIFIED_COUNT = "msg_album_converted_simplified_count"
+    const val MSG_DISCOGS_NO_RESULTS = "msg_discogs_no_results"
+    const val MSG_DISCOGS_SEARCH_ERROR = "msg_discogs_search_error"
+    const val MSG_DISCOGS_DETAIL_FAILED = "msg_discogs_detail_failed"
+    const val MSG_DISCOGS_RELEASE_APPLIED = "msg_discogs_release_applied"
+
+    fun format(key: String, vararg args: Any?): String {
+        if (args.isEmpty()) return key
+        return buildString {
+            append(key)
+            for (arg in args) {
+                append('|')
+                append(arg?.toString().orEmpty().replace('\n', ' '))
+            }
+        }
+    }
 }
 
 /**
@@ -257,10 +309,10 @@ class AppStrings(block: AppStrings.() -> Unit = {}) {
     var displaySettingsTitle: String = "显示与排版设置"
     var showControlsLabel: String = "底部播放控制栏"
     var deCensorLabel: String = "脏字审查还原"
-    var traditionalChineseLabel: String = "繁体中文显示"
+    var traditionalChineseLabel: String = "繁体中文"
     var furiganaTitle: String = "日语假名注音"
     var furiganaOff: String = "关闭"
-    var furiganaHiragana: String = "平假名注音"
+    var furiganaHiragana: String = "假名"
     var furiganaRomaji: String = "罗马音"
     var timelineOffsetLabel: String = "时间轴补偿"
     var offsetScopeSong: String = "单曲"
@@ -420,6 +472,81 @@ class AppStrings(block: AppStrings.() -> Unit = {}) {
     var trackStatusBilingual: String = "双语"
     var trackStatusOriginalOnly: String = "仅原文"
     var trackStatusNoLyrics: String = "暂无歌词"
+
+    // 播放页、更多选项、CD 伴侣、Discogs 与内页画册扩展字段
+    var pressBackAgainToExit: String = "再按一次退出 LinerNotes"
+    var bookletMoreTitle: String = "更多选项"
+    var sectionDisplayAndLyrics: String = "歌词与显示"
+    var sectionCdCompanion: String = "实体 CD 伴侣"
+    var sectionToolsAndData: String = "工具与编辑"
+    var timingCalibrationAction: String = "时间轴校准"
+    var resetOffsetLabel: String = "重置"
+    var rotatingCdDiscAction: String = "CD 旋转光盘"
+    var physicalBookletAction: String = "实体内页画册"
+    var discogsEditionsAction: String = "实体版本库 (Discogs)"
+    var reloadAnnotationsAction: String = "刷新歌词典故"
+    var exportLrcAction: String = "导出 LRC 歌词"
+    var floatingLyricsOnAction: String = "开启桌面悬浮歌词"
+    var floatingLyricsOffAction: String = "关闭桌面悬浮歌词"
+    var immersiveModeAction: String = "全屏沉浸模式"
+    var exitImmersiveAction: String = "退出沉浸"
+    var furiganaLabel: String = "日文注音"
+    var simplifiedChineseLabel: String = "简体中文"
+    var cdSyncConnectedLabel: String = "已连接 CD"
+    var cdSyncDisconnectedLabel: String = "未连接 CD"
+    var cdSyncFailedLabel: String = "连接失败"
+    var cdTrackCountLabel: String = "共 %d 首曲目"
+    var cdServoSpinningLabel: String = "CD 旋转中 · ~%d RPM"
+    var cdServoStandbyLabel: String = "CD 待机中 · 点击播放"
+    var discogsPickerTitle: String = "选择实体 CD 版本"
+    var discogsSearching: String = "正在检索实体压盘版本..."
+    var discogsEmptyHint: String = "未找到匹配的 Discogs 版本"
+    var discogsCountryUnknown: String = "标准版"
+    var bookletPagesTitle: String = "实体内页画册"
+    var bookletAddPageAction: String = "添加扫描页"
+    var bookletEmptyHint: String = "添加 CD 实体内页照片或扫描件"
+
+    // Booklet ViewModel 状态提示消息
+    var userMsgBookletPagesAdded: String = "已成功添加 %d 页内页画册"
+    var userMsgBookletPageRemoved: String = "已移除内页"
+    var userMsgLyricsNotFoundTryManual: String = "未检索到该歌曲歌词，可尝试手动搜词"
+    var userMsgLyricsMatchError: String = "匹配歌词遇到问题: %s"
+    var userMsgOffsetCalibrated: String = "时间轴已校准: %s ms"
+    var userMsgOffsetReset: String = "单曲时间轴校准已重置为 0ms"
+    var userMsgFuriganaOff: String = "已关闭日语注音"
+    var userMsgFuriganaHiragana: String = "已开启日文假名注音 (Furigana)"
+    var userMsgFuriganaRomaji: String = "已开启日文罗马音 (Romaji)"
+    var userMsgAlbumPrewarmStarted: String = "已启动全专辑典故与翻译后台静默预热"
+    var userMsgCdAlbumMatched: String = "已成功为当前 CD 匹配唱片《%s》"
+    var userMsgManualEditsSaved: String = "校对已成功保存至本地"
+    var userMsgFetchingOfficialLyrics: String = "正在检索多源官方歌词..."
+    var userMsgOfficialMatchedTranslating: String = "已匹配官方原版歌词，正在自动翻译..."
+    var userMsgOfficialAndTranslationSaved: String = "官方原版歌词已入库，翻译已同步补全！"
+    var userMsgOfficialSavedTranslationFailed: String = "已检索到官方原版歌词（自动翻译暂未成功，可稍后重试）"
+    var userMsgOfficialBilingualSaved: String = "官方双语歌词已匹配并同步入库！"
+    var userMsgOfficialOriginalSaved: String = "已检索到官方原版歌词"
+    var userMsgFallbackMachineTranslating: String = "在线歌词库未检索到，正在自动回退机器翻译..."
+    var userMsgTranslationSaved: String = "翻译完成并已保存！"
+    var userMsgMachineTranslationFailed: String = "机器翻译暂未成功，请稍后重试"
+    var userMsgTrackNoTranslationNeeded: String = "当前曲目无需额外翻译"
+    var userMsgLyricsNotFoundTrySource: String = "未检索到该歌曲歌词，可尝试切换歌词源或手动添加"
+    var userMsgBatchFetchingStart: String = "正在极速多源检索全辑官方歌词 (共 %d 首)..."
+    var userMsgBatchFetchingProgress: String = "正在检索 [%d/%d] %s..."
+    var userMsgBatchFetchingDone: String = "全辑官方歌词匹配完成！已成功收录 %d / %d 首曲目"
+    var userMsgBatchFetchingError: String = "全辑匹配中途出错: %s"
+    var userMsgNoLyricsToTranslate: String = "当前曲目无歌词，无法进行翻译"
+    var userMsgTranslatingLineByLine: String = "正在逐行翻译歌词中..."
+    var userMsgTranslationAlignedSaved: String = "翻译完成并已对齐保存！"
+    var userMsgTranslationEmptyKept: String = "翻译暂未产出有效结果，已保留原有内容"
+    var userMsgTranslationError: String = "翻译遇到问题: %s"
+    var userMsgNoTranslationToConvert: String = "当前曲目暂无译文可转换"
+    var userMsgTrackConvertedTraditional: String = "当前曲目与典故已成功转换为繁体中文"
+    var userMsgTrackConvertedSimplified: String = "当前曲目与典故已成功转换为简体中文"
+    var userMsgAlbumConvertedTraditionalCount: String = "全辑共 %d 首曲目及典故已成功转换为繁体中文"
+    var userMsgAlbumConvertedSimplifiedCount: String = "全辑共 %d 首曲目及典故已成功转换为简体中文"
+    var userMsgDiscogsSearchError: String = "Discogs 检索失败: %s"
+    var userMsgDiscogsDetailFailed: String = "获取 Discogs 版本详情失败，请检查网络或配置 Token"
+    var userMsgDiscogsReleaseApplied: String = "已成功切换至 [%s · %s] 压盘版本！"
 
     init {
         block()
@@ -611,10 +738,10 @@ val ZhHansStrings = AppStrings {
     displaySettingsTitle = "显示与排版设置"
     showControlsLabel = "底部播放控制栏"
     deCensorLabel = "脏字审查还原"
-    traditionalChineseLabel = "繁体中文显示"
+    traditionalChineseLabel = "繁体中文"
     furiganaTitle = "日语假名注音"
     furiganaOff = "关闭"
-    furiganaHiragana = "平假名注音"
+    furiganaHiragana = "假名"
     furiganaRomaji = "罗马音"
     timelineOffsetLabel = "时间轴补偿"
     offsetScopeSong = "单曲"
@@ -770,6 +897,77 @@ val ZhHansStrings = AppStrings {
     trackStatusBilingual = "双语"
     trackStatusOriginalOnly = "仅原文"
     trackStatusNoLyrics = "暂无歌词"
+    pressBackAgainToExit = "再按一次退出 LinerNotes"
+    bookletMoreTitle = "更多选项"
+    sectionDisplayAndLyrics = "歌词与显示"
+    sectionCdCompanion = "实体 CD 伴侣"
+    sectionToolsAndData = "工具与编辑"
+    timingCalibrationAction = "时间轴校准"
+    resetOffsetLabel = "重置"
+    rotatingCdDiscAction = "CD 旋转光盘"
+    physicalBookletAction = "实体内页画册"
+    discogsEditionsAction = "实体版本库 (Discogs)"
+    reloadAnnotationsAction = "刷新歌词典故"
+    exportLrcAction = "导出 LRC 歌词"
+    floatingLyricsOnAction = "开启桌面悬浮歌词"
+    floatingLyricsOffAction = "关闭桌面悬浮歌词"
+    immersiveModeAction = "全屏沉浸模式"
+    exitImmersiveAction = "退出沉浸"
+    furiganaLabel = "日文注音"
+    simplifiedChineseLabel = "简体中文"
+    cdSyncConnectedLabel = "已连接 CD"
+    cdSyncDisconnectedLabel = "未连接 CD"
+    cdSyncFailedLabel = "连接失败"
+    cdTrackCountLabel = "共 %d 首曲目"
+    cdServoSpinningLabel = "CD 旋转中 · ~%d RPM"
+    cdServoStandbyLabel = "CD 待机中 · 点击播放"
+    discogsPickerTitle = "选择实体 CD 版本"
+    discogsSearching = "正在检索实体压盘版本..."
+    discogsEmptyHint = "未找到匹配的 Discogs 版本"
+    discogsCountryUnknown = "标准版"
+    bookletPagesTitle = "实体内页画册"
+    bookletAddPageAction = "添加扫描页"
+    bookletEmptyHint = "添加 CD 实体内页照片或扫描件"
+    userMsgBookletPagesAdded = "已成功添加 %d 页内页画册"
+    userMsgBookletPageRemoved = "已移除内页"
+    userMsgLyricsNotFoundTryManual = "未检索到该歌曲歌词，可尝试手动搜词"
+    userMsgLyricsMatchError = "匹配歌词遇到问题: %s"
+    userMsgOffsetCalibrated = "时间轴已校准: %s ms"
+    userMsgOffsetReset = "单曲时间轴校准已重置为 0ms"
+    userMsgFuriganaOff = "已关闭日语注音"
+    userMsgFuriganaHiragana = "已开启日文假名注音 (Furigana)"
+    userMsgFuriganaRomaji = "已开启日文罗马音 (Romaji)"
+    userMsgAlbumPrewarmStarted = "已启动全专辑典故与翻译后台静默预热"
+    userMsgCdAlbumMatched = "已成功为当前 CD 匹配唱片《%s》"
+    userMsgManualEditsSaved = "校对已成功保存至本地"
+    userMsgFetchingOfficialLyrics = "正在检索多源官方歌词..."
+    userMsgOfficialMatchedTranslating = "已匹配官方原版歌词，正在自动翻译..."
+    userMsgOfficialAndTranslationSaved = "官方原版歌词已入库，翻译已同步补全！"
+    userMsgOfficialSavedTranslationFailed = "已检索到官方原版歌词（自动翻译暂未成功，可稍后重试）"
+    userMsgOfficialBilingualSaved = "官方双语歌词已匹配并同步入库！"
+    userMsgOfficialOriginalSaved = "已检索到官方原版歌词"
+    userMsgFallbackMachineTranslating = "在线歌词库未检索到，正在自动回退机器翻译..."
+    userMsgTranslationSaved = "翻译完成并已保存！"
+    userMsgMachineTranslationFailed = "机器翻译暂未成功，请稍后重试"
+    userMsgTrackNoTranslationNeeded = "当前曲目无需额外翻译"
+    userMsgLyricsNotFoundTrySource = "未检索到该歌曲歌词，可尝试切换歌词源或手动添加"
+    userMsgBatchFetchingStart = "正在极速多源检索全辑官方歌词 (共 %d 首)..."
+    userMsgBatchFetchingProgress = "正在检索 [%d/%d] %s..."
+    userMsgBatchFetchingDone = "全辑官方歌词匹配完成！已成功收录 %d / %d 首曲目"
+    userMsgBatchFetchingError = "全辑匹配中途出错: %s"
+    userMsgNoLyricsToTranslate = "当前曲目无歌词，无法进行翻译"
+    userMsgTranslatingLineByLine = "正在逐行翻译歌词中..."
+    userMsgTranslationAlignedSaved = "翻译完成并已对齐保存！"
+    userMsgTranslationEmptyKept = "翻译暂未产出有效结果，已保留原有内容"
+    userMsgTranslationError = "翻译遇到问题: %s"
+    userMsgNoTranslationToConvert = "当前曲目暂无译文可转换"
+    userMsgTrackConvertedTraditional = "当前曲目与典故已成功转换为繁体中文"
+    userMsgTrackConvertedSimplified = "当前曲目与典故已成功转换为简体中文"
+    userMsgAlbumConvertedTraditionalCount = "全辑共 %d 首曲目及典故已成功转换为繁体中文"
+    userMsgAlbumConvertedSimplifiedCount = "全辑共 %d 首曲目及典故已成功转换为简体中文"
+    userMsgDiscogsSearchError = "Discogs 检索失败: %s"
+    userMsgDiscogsDetailFailed = "获取 Discogs 版本详情失败，请检查网络或配置 Token"
+    userMsgDiscogsReleaseApplied = "已成功切换至 [%s · %s] 压盘版本！"
 }
 
 val ZhHantStrings = AppStrings {
@@ -957,10 +1155,10 @@ val ZhHantStrings = AppStrings {
     displaySettingsTitle = "顯示與排版設定"
     showControlsLabel = "底部播放控制列"
     deCensorLabel = "髒字審查還原"
-    traditionalChineseLabel = "繁體中文顯示"
+    traditionalChineseLabel = "繁體中文"
     furiganaTitle = "日語假名注音"
     furiganaOff = "關閉"
-    furiganaHiragana = "平假名注音"
+    furiganaHiragana = "假名"
     furiganaRomaji = "羅馬拼音"
     timelineOffsetLabel = "時間軸補償"
     offsetScopeSong = "單曲"
@@ -1116,6 +1314,77 @@ val ZhHantStrings = AppStrings {
     trackStatusBilingual = "雙語"
     trackStatusOriginalOnly = "僅原文"
     trackStatusNoLyrics = "暫無歌詞"
+    pressBackAgainToExit = "再按一次退出 LinerNotes"
+    bookletMoreTitle = "更多選項"
+    sectionDisplayAndLyrics = "歌詞與顯示"
+    sectionCdCompanion = "實體 CD 伴侶"
+    sectionToolsAndData = "工具與編輯"
+    timingCalibrationAction = "時間軸校準"
+    resetOffsetLabel = "重設"
+    rotatingCdDiscAction = "CD 旋轉光碟"
+    physicalBookletAction = "實體內頁畫冊"
+    discogsEditionsAction = "實體版本庫 (Discogs)"
+    reloadAnnotationsAction = "重新整理歌詞典故"
+    exportLrcAction = "匯出 LRC 歌詞"
+    floatingLyricsOnAction = "開啟桌面懸浮歌詞"
+    floatingLyricsOffAction = "關閉桌面懸浮歌詞"
+    immersiveModeAction = "全螢幕沉浸模式"
+    exitImmersiveAction = "退出沉浸"
+    furiganaLabel = "日文注音"
+    simplifiedChineseLabel = "簡體中文"
+    cdSyncConnectedLabel = "已連接 CD"
+    cdSyncDisconnectedLabel = "未連接 CD"
+    cdSyncFailedLabel = "連線失敗"
+    cdTrackCountLabel = "共 %d 首曲目"
+    cdServoSpinningLabel = "CD 旋轉中 · ~%d RPM"
+    cdServoStandbyLabel = "CD 待機中 · 點擊播放"
+    discogsPickerTitle = "選擇實體 CD 版本"
+    discogsSearching = "正在檢索實體壓盤版本..."
+    discogsEmptyHint = "未找到匹配的 Discogs 版本"
+    discogsCountryUnknown = "標準版"
+    bookletPagesTitle = "實體內頁畫冊"
+    bookletAddPageAction = "新增掃描頁"
+    bookletEmptyHint = "新增 CD 實體內頁照片或掃描件"
+    userMsgBookletPagesAdded = "已成功新增 %d 頁內頁畫冊"
+    userMsgBookletPageRemoved = "已移除內頁"
+    userMsgLyricsNotFoundTryManual = "未檢索到該歌曲歌詞，可嘗試手動搜詞"
+    userMsgLyricsMatchError = "匹配歌詞遇到問題: %s"
+    userMsgOffsetCalibrated = "時間軸已校準: %s ms"
+    userMsgOffsetReset = "單曲時間軸校準已重設為 0ms"
+    userMsgFuriganaOff = "已關閉日語注音"
+    userMsgFuriganaHiragana = "已開啟日文假名注音 (Furigana)"
+    userMsgFuriganaRomaji = "已開啟日文羅馬拼音 (Romaji)"
+    userMsgAlbumPrewarmStarted = "已啟動全專輯典故與翻譯背景靜默預熱"
+    userMsgCdAlbumMatched = "已成功為當前 CD 配對唱片《%s》"
+    userMsgManualEditsSaved = "校對已成功儲存至本機"
+    userMsgFetchingOfficialLyrics = "正在檢索多源官方歌詞..."
+    userMsgOfficialMatchedTranslating = "已匹配官方原版歌詞，正在自動翻譯..."
+    userMsgOfficialAndTranslationSaved = "官方原版歌詞已入庫，翻譯已同步補全！"
+    userMsgOfficialSavedTranslationFailed = "已檢索到官方原版歌詞（自動翻譯暫未成功，可稍後重試）"
+    userMsgOfficialBilingualSaved = "官方雙語歌詞已匹配並同步入庫！"
+    userMsgOfficialOriginalSaved = "已檢索到官方原版歌詞"
+    userMsgFallbackMachineTranslating = "線上歌詞庫未檢索到，正在自動回退機器翻譯..."
+    userMsgTranslationSaved = "翻譯完成並已儲存！"
+    userMsgMachineTranslationFailed = "機器翻譯暫未成功，請稍後重試"
+    userMsgTrackNoTranslationNeeded = "當前曲目無需額外翻譯"
+    userMsgLyricsNotFoundTrySource = "未檢索到該歌曲歌詞，可嘗試切換歌詞源或手動新增"
+    userMsgBatchFetchingStart = "正在極速多源檢索全輯官方歌詞 (共 %d 首)..."
+    userMsgBatchFetchingProgress = "正在檢索 [%d/%d] %s..."
+    userMsgBatchFetchingDone = "全輯官方歌詞匹配完成！已成功收錄 %d / %d 首曲目"
+    userMsgBatchFetchingError = "全輯匹配中途出錯: %s"
+    userMsgNoLyricsToTranslate = "當前曲目無歌詞，無法進行翻譯"
+    userMsgTranslatingLineByLine = "正在逐行翻譯歌詞中..."
+    userMsgTranslationAlignedSaved = "翻譯完成並已對齊儲存！"
+    userMsgTranslationEmptyKept = "翻譯暫未產出有效結果，已保留原有內容"
+    userMsgTranslationError = "翻譯遇到問題: %s"
+    userMsgNoTranslationToConvert = "當前曲目暫無譯文可轉換"
+    userMsgTrackConvertedTraditional = "當前曲目與典故已成功轉換為繁體中文"
+    userMsgTrackConvertedSimplified = "當前曲目與典故已成功轉換為簡體中文"
+    userMsgAlbumConvertedTraditionalCount = "全輯共 %d 首曲目及典故已成功轉換為繁體中文"
+    userMsgAlbumConvertedSimplifiedCount = "全輯共 %d 首曲目及典故已成功轉換為簡體中文"
+    userMsgDiscogsSearchError = "Discogs 檢索失敗: %s"
+    userMsgDiscogsDetailFailed = "取得 Discogs 版本詳情失敗，請檢查網路或設定 Token"
+    userMsgDiscogsReleaseApplied = "已成功切換至 [%s · %s] 壓盤版本！"
 }
 
 val EnStrings = AppStrings {
@@ -1130,7 +1399,7 @@ val EnStrings = AppStrings {
 
     emptyShelfTitle = "Your Shelf is Empty"
     emptyShelfSubtitle = "Tap \"+\" in the top right to add your first physical CD\nand explore your digital bilingual liner notes"
-    shelfCollectionCount = "COLLECTED · %d PHYSICAL ALBUMS"
+    shelfCollectionCount = "%d Physical Albums"
     shelfSearchResultCount = "FOUND · %d ALBUMS"
 
     viewBooklet = "Open Liner Notes Booklet"
@@ -1462,6 +1731,77 @@ val EnStrings = AppStrings {
     trackStatusBilingual = "Bilingual"
     trackStatusOriginalOnly = "Original"
     trackStatusNoLyrics = "No Lyrics"
+    pressBackAgainToExit = "Press back again to exit LinerNotes"
+    bookletMoreTitle = "More Options"
+    sectionDisplayAndLyrics = "Lyrics & Display"
+    sectionCdCompanion = "Physical CD Companion"
+    sectionToolsAndData = "Tools & Editing"
+    timingCalibrationAction = "Timing Calibration"
+    resetOffsetLabel = "Reset"
+    rotatingCdDiscAction = "Spinning CD Disc"
+    physicalBookletAction = "Physical Booklet"
+    discogsEditionsAction = "Physical Editions (Discogs)"
+    reloadAnnotationsAction = "Refresh Song Notes"
+    exportLrcAction = "Export LRC Lyrics"
+    floatingLyricsOnAction = "Show Floating Lyrics"
+    floatingLyricsOffAction = "Hide Floating Lyrics"
+    immersiveModeAction = "Immersive Mode"
+    exitImmersiveAction = "Exit Immersive"
+    furiganaLabel = "Japanese Furigana"
+    simplifiedChineseLabel = "Simplified Chinese"
+    cdSyncConnectedLabel = "CD Connected"
+    cdSyncDisconnectedLabel = "CD Disconnected"
+    cdSyncFailedLabel = "Connection Failed"
+    cdTrackCountLabel = "%d Tracks"
+    cdServoSpinningLabel = "Spinning · ~%d RPM"
+    cdServoStandbyLabel = "Standby · Tap to Play"
+    discogsPickerTitle = "Physical CD Editions"
+    discogsSearching = "Searching physical editions..."
+    discogsEmptyHint = "No matching Discogs editions found"
+    discogsCountryUnknown = "Standard"
+    bookletPagesTitle = "Physical Booklet"
+    bookletAddPageAction = "Add Scan Page"
+    bookletEmptyHint = "Add photos or scans of your CD booklet"
+    userMsgBookletPagesAdded = "Added %d booklet pages"
+    userMsgBookletPageRemoved = "Booklet page removed"
+    userMsgLyricsNotFoundTryManual = "No lyrics found; try manual search"
+    userMsgLyricsMatchError = "Lyrics match error: %s"
+    userMsgOffsetCalibrated = "Timing offset: %s ms"
+    userMsgOffsetReset = "Track timing offset reset to 0ms"
+    userMsgFuriganaOff = "Japanese furigana off"
+    userMsgFuriganaHiragana = "Hiragana furigana enabled"
+    userMsgFuriganaRomaji = "Romaji enabled"
+    userMsgAlbumPrewarmStarted = "Started background album notes & translation prewarm"
+    userMsgCdAlbumMatched = "Matched CD to \"%s\""
+    userMsgManualEditsSaved = "Edits saved locally"
+    userMsgFetchingOfficialLyrics = "Searching multi-source official lyrics..."
+    userMsgOfficialMatchedTranslating = "Official lyrics matched, translating..."
+    userMsgOfficialAndTranslationSaved = "Official lyrics & translation saved!"
+    userMsgOfficialSavedTranslationFailed = "Official lyrics saved (auto-translation failed; retry later)"
+    userMsgOfficialBilingualSaved = "Official bilingual lyrics matched & saved!"
+    userMsgOfficialOriginalSaved = "Official original lyrics retrieved"
+    userMsgFallbackMachineTranslating = "Not found in online catalogs, falling back to AI translation..."
+    userMsgTranslationSaved = "Translation completed and saved!"
+    userMsgMachineTranslationFailed = "Translation failed, please retry later"
+    userMsgTrackNoTranslationNeeded = "No additional translation needed for this track"
+    userMsgLyricsNotFoundTrySource = "No lyrics found; try switching source or adding manually"
+    userMsgBatchFetchingStart = "Fetching official lyrics for album (%d tracks)..."
+    userMsgBatchFetchingProgress = "Fetching [%d/%d] %s..."
+    userMsgBatchFetchingDone = "Album lyrics sync complete: %d / %d tracks matched"
+    userMsgBatchFetchingError = "Album lyrics fetch error: %s"
+    userMsgNoLyricsToTranslate = "No lyrics available to translate"
+    userMsgTranslatingLineByLine = "Translating lyrics line by line..."
+    userMsgTranslationAlignedSaved = "Translation aligned and saved!"
+    userMsgTranslationEmptyKept = "No usable translation returned; existing content kept"
+    userMsgTranslationError = "Translation error: %s"
+    userMsgNoTranslationToConvert = "No translation available to convert"
+    userMsgTrackConvertedTraditional = "Converted track & notes to Traditional Chinese"
+    userMsgTrackConvertedSimplified = "Converted track & notes to Simplified Chinese"
+    userMsgAlbumConvertedTraditionalCount = "Converted %d album tracks & notes to Traditional Chinese"
+    userMsgAlbumConvertedSimplifiedCount = "Converted %d album tracks & notes to Simplified Chinese"
+    userMsgDiscogsSearchError = "Discogs search failed: %s"
+    userMsgDiscogsDetailFailed = "Failed to load Discogs release details; check network or token"
+    userMsgDiscogsReleaseApplied = "Switched to [%s · %s] pressing!"
 }
 
 val JaStrings = AppStrings {
@@ -1649,7 +1989,7 @@ val JaStrings = AppStrings {
     displaySettingsTitle = "表示と組版設定"
     showControlsLabel = "下部再生コントロールバー"
     deCensorLabel = "伏字フィルター解除"
-    traditionalChineseLabel = "繁体字中国語表示"
+    traditionalChineseLabel = "繁体字中国語"
     furiganaTitle = "日本語ふりがな注音"
     furiganaOff = "オフ"
     furiganaHiragana = "ひらがな"
@@ -1808,6 +2148,77 @@ val JaStrings = AppStrings {
     trackStatusBilingual = "対訳あり"
     trackStatusOriginalOnly = "原文のみ"
     trackStatusNoLyrics = "歌詞なし"
+    pressBackAgainToExit = "もう一度押して LinerNotes を終了"
+    bookletMoreTitle = "その他のオプション"
+    sectionDisplayAndLyrics = "歌詞と表示"
+    sectionCdCompanion = "CD コンパニオン"
+    sectionToolsAndData = "ツールと編集"
+    timingCalibrationAction = "タイミング補正"
+    resetOffsetLabel = "リセット"
+    rotatingCdDiscAction = "CD ディスク表示"
+    physicalBookletAction = "ブックレット"
+    discogsEditionsAction = "盤種データベース (Discogs)"
+    reloadAnnotationsAction = "楽曲ノートを更新"
+    exportLrcAction = "LRC 歌詞を書き出す"
+    floatingLyricsOnAction = "フローティング歌詞を表示"
+    floatingLyricsOffAction = "フローティング歌詞を隠す"
+    immersiveModeAction = "没入モード"
+    exitImmersiveAction = "没入モード終了"
+    furiganaLabel = "日本語ふりがな"
+    simplifiedChineseLabel = "簡体字中国語"
+    cdSyncConnectedLabel = "CD 接続済み"
+    cdSyncDisconnectedLabel = "CD 未接続"
+    cdSyncFailedLabel = "接続失敗"
+    cdTrackCountLabel = "全 %d 曲"
+    cdServoSpinningLabel = "回転中 · ~%d RPM"
+    cdServoStandbyLabel = "待機中 · タップして再生"
+    discogsPickerTitle = "CD プレス版を選択"
+    discogsSearching = "プレス版を検索中..."
+    discogsEmptyHint = "一致する Discogs 版が見つかりません"
+    discogsCountryUnknown = "通常盤"
+    bookletPagesTitle = "物理ブックレット"
+    bookletAddPageAction = "スキャンページを追加"
+    bookletEmptyHint = "CD ブックレットの写真やスキャンを追加"
+    userMsgBookletPagesAdded = "ブックレットを %d ページ追加しました"
+    userMsgBookletPageRemoved = "ページを削除しました"
+    userMsgLyricsNotFoundTryManual = "歌詞が見つかりませんでした。手動検索をお試しください"
+    userMsgLyricsMatchError = "歌詞の検索エラー: %s"
+    userMsgOffsetCalibrated = "タイミング補正: %s ms"
+    userMsgOffsetReset = "この曲のタイミング補正を 0ms にリセットしました"
+    userMsgFuriganaOff = "ふりがな表示をオフにしました"
+    userMsgFuriganaHiragana = "ひらがな注音を有効にしました"
+    userMsgFuriganaRomaji = "ローマ字表示を有効にしました"
+    userMsgAlbumPrewarmStarted = "アルバム全体の解説・翻訳のバックグラウンド準備を開始しました"
+    userMsgCdAlbumMatched = "CD を「%s」に紐付けました"
+    userMsgManualEditsSaved = "編集内容をローカルに保存しました"
+    userMsgFetchingOfficialLyrics = "複数の公式ソースから歌詞を検索中..."
+    userMsgOfficialMatchedTranslating = "公式歌詞を取得しました。自動翻訳中..."
+    userMsgOfficialAndTranslationSaved = "公式歌詞と翻訳を保存しました"
+    userMsgOfficialSavedTranslationFailed = "公式歌詞を保存しました（自動翻訳に失敗したため後でお試しください）"
+    userMsgOfficialBilingualSaved = "公式の対訳歌詞を取得して保存しました"
+    userMsgOfficialOriginalSaved = "公式の原詞を取得しました"
+    userMsgFallbackMachineTranslating = "オンライン歌詞が見つからないため自動翻訳を実行中..."
+    userMsgTranslationSaved = "翻訳が完了して保存されました"
+    userMsgMachineTranslationFailed = "自動翻訳に失敗しました。後でお試しください"
+    userMsgTrackNoTranslationNeeded = "この曲は追加の翻訳が不要です"
+    userMsgLyricsNotFoundTrySource = "歌詞が見つかりませんでした。ソース変更または手動入力をお試しください"
+    userMsgBatchFetchingStart = "アルバム全 %d 曲の公式歌詞を一括検索中..."
+    userMsgBatchFetchingProgress = "検索中 [%d/%d] %s..."
+    userMsgBatchFetchingDone = "アルバム歌詞の取得が完了しました（%d / %d 曲）"
+    userMsgBatchFetchingError = "アルバム検索中にエラーが発生しました: %s"
+    userMsgNoLyricsToTranslate = "歌詞がないため翻訳できません"
+    userMsgTranslatingLineByLine = "歌詞を一行ずつ翻訳中..."
+    userMsgTranslationAlignedSaved = "翻訳と同期保存が完了しました"
+    userMsgTranslationEmptyKept = "有効な翻訳結果が得られなかったため元の内容を保持しました"
+    userMsgTranslationError = "翻訳エラー: %s"
+    userMsgNoTranslationToConvert = "変換できる訳文がありません"
+    userMsgTrackConvertedTraditional = "この曲の訳文と解説を繁体字に変換しました"
+    userMsgTrackConvertedSimplified = "この曲の訳文と解説を簡体字に変換しました"
+    userMsgAlbumConvertedTraditionalCount = "アルバム %d 曲と解説を繁体字に変換しました"
+    userMsgAlbumConvertedSimplifiedCount = "アルバム %d 曲と解説を簡体字に変換しました"
+    userMsgDiscogsSearchError = "Discogs 検索に失敗しました: %s"
+    userMsgDiscogsDetailFailed = "Discogs リリース詳細の取得に失敗しました。ネットワークまたはトークンを確認してください"
+    userMsgDiscogsReleaseApplied = "[%s · %s] プレス盤に切り替えました"
 }
 
 val LocalStrings = staticCompositionLocalOf { ZhHansStrings }
@@ -1844,7 +2255,11 @@ fun resolveAppStrings(languageCode: String, systemLocale: Locale = Locale.getDef
 
 fun resolveAppMessage(keyOrText: String?, strings: AppStrings): String? {
     if (keyOrText.isNullOrBlank()) return null
-    return when (keyOrText) {
+    val separatorIndex = keyOrText.indexOf('|')
+    val key = if (separatorIndex >= 0) keyOrText.substring(0, separatorIndex) else keyOrText
+    val payload = if (separatorIndex >= 0) keyOrText.substring(separatorIndex + 1) else null
+
+    return when (key) {
         NowPlayingMessageKeys.GENIUS_NETWORK_ERROR -> strings.geniusNoticeNetworkError
         NowPlayingMessageKeys.GENIUS_NOT_FOUND -> strings.geniusNoticeNotFoundInDb
         NowPlayingMessageKeys.GENIUS_NO_ANNOTATIONS -> strings.geniusNoticeNoAnnotations
@@ -1859,6 +2274,84 @@ fun resolveAppMessage(keyOrText: String?, strings: AppStrings): String? {
         NowPlayingMessageKeys.MSG_ALBUM_LYRICS_UPDATED -> strings.albumLyricsUpdated
         NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_TRADITIONAL -> strings.albumConvertedTraditional
         NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_SIMPLIFIED -> strings.albumConvertedSimplified
+        NowPlayingMessageKeys.MSG_BOOKLET_PAGES_ADDED -> formatTemplate1Int(strings.userMsgBookletPagesAdded, payload)
+        NowPlayingMessageKeys.MSG_BOOKLET_PAGE_REMOVED -> strings.userMsgBookletPageRemoved
+        NowPlayingMessageKeys.MSG_LYRICS_NOT_FOUND_TRY_MANUAL -> strings.userMsgLyricsNotFoundTryManual
+        NowPlayingMessageKeys.MSG_LYRICS_MATCH_ERROR -> formatTemplate1Str(strings.userMsgLyricsMatchError, payload)
+        NowPlayingMessageKeys.MSG_OFFSET_CALIBRATED -> formatTemplate1Str(strings.userMsgOffsetCalibrated, payload)
+        NowPlayingMessageKeys.MSG_OFFSET_RESET -> strings.userMsgOffsetReset
+        NowPlayingMessageKeys.MSG_FURIGANA_OFF -> strings.userMsgFuriganaOff
+        NowPlayingMessageKeys.MSG_FURIGANA_HIRAGANA -> strings.userMsgFuriganaHiragana
+        NowPlayingMessageKeys.MSG_FURIGANA_ROMAJI -> strings.userMsgFuriganaRomaji
+        NowPlayingMessageKeys.MSG_ALBUM_PREWARM_STARTED -> strings.userMsgAlbumPrewarmStarted
+        NowPlayingMessageKeys.MSG_CD_ALBUM_MATCHED -> formatTemplate1Str(strings.userMsgCdAlbumMatched, payload)
+        NowPlayingMessageKeys.MSG_MANUAL_EDITS_SAVED -> strings.userMsgManualEditsSaved
+        NowPlayingMessageKeys.MSG_FETCHING_OFFICIAL_LYRICS -> strings.userMsgFetchingOfficialLyrics
+        NowPlayingMessageKeys.MSG_OFFICIAL_MATCHED_TRANSLATING -> strings.userMsgOfficialMatchedTranslating
+        NowPlayingMessageKeys.MSG_OFFICIAL_AND_TRANSLATION_SAVED -> strings.userMsgOfficialAndTranslationSaved
+        NowPlayingMessageKeys.MSG_OFFICIAL_SAVED_TRANSLATION_FAILED -> strings.userMsgOfficialSavedTranslationFailed
+        NowPlayingMessageKeys.MSG_OFFICIAL_BILINGUAL_SAVED -> strings.userMsgOfficialBilingualSaved
+        NowPlayingMessageKeys.MSG_OFFICIAL_ORIGINAL_SAVED -> strings.userMsgOfficialOriginalSaved
+        NowPlayingMessageKeys.MSG_FALLBACK_MACHINE_TRANSLATING -> strings.userMsgFallbackMachineTranslating
+        NowPlayingMessageKeys.MSG_TRANSLATION_SAVED -> strings.userMsgTranslationSaved
+        NowPlayingMessageKeys.MSG_MACHINE_TRANSLATION_FAILED -> strings.userMsgMachineTranslationFailed
+        NowPlayingMessageKeys.MSG_TRACK_NO_TRANSLATION_NEEDED -> strings.userMsgTrackNoTranslationNeeded
+        NowPlayingMessageKeys.MSG_LYRICS_NOT_FOUND_TRY_SOURCE -> strings.userMsgLyricsNotFoundTrySource
+        NowPlayingMessageKeys.MSG_BATCH_FETCHING_START -> formatTemplate1Int(strings.userMsgBatchFetchingStart, payload)
+        NowPlayingMessageKeys.MSG_BATCH_FETCHING_PROGRESS -> {
+            val parts = payload?.split('|', limit = 3).orEmpty()
+            val idx = parts.getOrNull(0)?.toIntOrNull()
+            val total = parts.getOrNull(1)?.toIntOrNull()
+            val title = parts.getOrNull(2).orEmpty()
+            if (idx != null && total != null) {
+                runCatching { String.format(Locale.ROOT, strings.userMsgBatchFetchingProgress, idx, total, title) }
+                    .getOrDefault(strings.userMsgBatchFetchingProgress)
+            } else {
+                strings.userMsgBatchFetchingProgress
+            }
+        }
+        NowPlayingMessageKeys.MSG_BATCH_FETCHING_DONE -> {
+            val parts = payload?.split('|', limit = 2).orEmpty()
+            val matched = parts.getOrNull(0)?.toIntOrNull()
+            val total = parts.getOrNull(1)?.toIntOrNull()
+            if (matched != null && total != null) {
+                runCatching { String.format(Locale.ROOT, strings.userMsgBatchFetchingDone, matched, total) }
+                    .getOrDefault(strings.userMsgBatchFetchingDone)
+            } else {
+                strings.userMsgBatchFetchingDone
+            }
+        }
+        NowPlayingMessageKeys.MSG_BATCH_FETCHING_ERROR -> formatTemplate1Str(strings.userMsgBatchFetchingError, payload)
+        NowPlayingMessageKeys.MSG_NO_LYRICS_TO_TRANSLATE -> strings.userMsgNoLyricsToTranslate
+        NowPlayingMessageKeys.MSG_TRANSLATING_LINE_BY_LINE -> strings.userMsgTranslatingLineByLine
+        NowPlayingMessageKeys.MSG_TRANSLATION_ALIGNED_SAVED -> strings.userMsgTranslationAlignedSaved
+        NowPlayingMessageKeys.MSG_TRANSLATION_EMPTY_KEPT -> strings.userMsgTranslationEmptyKept
+        NowPlayingMessageKeys.MSG_TRANSLATION_ERROR -> formatTemplate1Str(strings.userMsgTranslationError, payload)
+        NowPlayingMessageKeys.MSG_NO_TRANSLATION_TO_CONVERT -> strings.userMsgNoTranslationToConvert
+        NowPlayingMessageKeys.MSG_TRACK_CONVERTED_TRADITIONAL -> strings.userMsgTrackConvertedTraditional
+        NowPlayingMessageKeys.MSG_TRACK_CONVERTED_SIMPLIFIED -> strings.userMsgTrackConvertedSimplified
+        NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_TRADITIONAL_COUNT -> formatTemplate1Int(strings.userMsgAlbumConvertedTraditionalCount, payload)
+        NowPlayingMessageKeys.MSG_ALBUM_CONVERTED_SIMPLIFIED_COUNT -> formatTemplate1Int(strings.userMsgAlbumConvertedSimplifiedCount, payload)
+        NowPlayingMessageKeys.MSG_DISCOGS_NO_RESULTS -> strings.discogsEmptyHint
+        NowPlayingMessageKeys.MSG_DISCOGS_SEARCH_ERROR -> formatTemplate1Str(strings.userMsgDiscogsSearchError, payload)
+        NowPlayingMessageKeys.MSG_DISCOGS_DETAIL_FAILED -> strings.userMsgDiscogsDetailFailed
+        NowPlayingMessageKeys.MSG_DISCOGS_RELEASE_APPLIED -> {
+            val parts = payload?.split('|', limit = 2).orEmpty()
+            val mediaType = parts.getOrNull(0)?.takeIf { it.isNotBlank() } ?: "CD"
+            val country = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: strings.discogsCountryUnknown
+            runCatching { String.format(Locale.ROOT, strings.userMsgDiscogsReleaseApplied, mediaType, country) }
+                .getOrDefault(strings.userMsgDiscogsReleaseApplied)
+        }
         else -> keyOrText
     }
+}
+
+private fun formatTemplate1Int(template: String, payload: String?): String {
+    val value = payload?.toIntOrNull() ?: return template
+    return runCatching { String.format(Locale.ROOT, template, value) }.getOrDefault(template)
+}
+
+private fun formatTemplate1Str(template: String, payload: String?): String {
+    if (payload == null) return template
+    return runCatching { String.format(Locale.ROOT, template, payload) }.getOrDefault(template)
 }
