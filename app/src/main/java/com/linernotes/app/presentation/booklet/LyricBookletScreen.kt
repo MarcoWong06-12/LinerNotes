@@ -101,6 +101,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.linernotes.app.core.bluetooth.CdConnectionState
 import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.core.i18n.resolveAppMessage
 import com.linernotes.app.core.playback.MediaSourceApp
