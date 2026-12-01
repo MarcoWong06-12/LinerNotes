@@ -324,7 +324,12 @@ fun ManualLyricSearchSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(text = "🔍", fontSize = 28.sp)
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = textSecondary,
+                                modifier = Modifier.size(30.dp)
+                            )
                             Text(
                                 text = tr(resolveAppMessage(errorMessage, strings) ?: ""),
                                 fontSize = 14.sp,
@@ -346,7 +351,12 @@ fun ManualLyricSearchSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(text = "🎵", fontSize = 28.sp)
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = textSecondary,
+                                modifier = Modifier.size(30.dp)
+                            )
                             Text(
                                 text = strings.noCandidatesFound,
                                 fontSize = 13.5.sp,

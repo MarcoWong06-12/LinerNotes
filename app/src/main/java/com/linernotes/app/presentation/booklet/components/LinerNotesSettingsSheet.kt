@@ -1165,7 +1165,12 @@ fun LinerNotesSettingsSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("💡", fontSize = 18.sp, fontFamily = FontFamily.SansSerif)
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = storyColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Text(
                                     text = strings.songStoryTitle,
                                     color = storyColor,
@@ -1198,11 +1203,20 @@ fun LinerNotesSettingsSheet(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(
-                                    text = if (isLoadingGenius) "⏳" else "💡",
-                                    fontSize = 18.sp,
-                                    fontFamily = FontFamily.SansSerif
-                                )
+                                if (isLoadingGenius) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = null,
+                                        tint = textSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                                 Column {
                                     Text(
                                         text = strings.songStoryAndTrivia,

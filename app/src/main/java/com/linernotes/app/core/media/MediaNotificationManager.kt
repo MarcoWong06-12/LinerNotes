@@ -225,7 +225,7 @@ class MediaNotificationManager @Inject constructor(
 
         // 4. 构建副标题文字：优先精选 Genius 典故，次选当前歌词
         val subTextInfo = when {
-            !data.activeAnnotationSnippet.isNullOrBlank() -> "💡 典故: ${data.activeAnnotationSnippet}"
+            !data.activeAnnotationSnippet.isNullOrBlank() -> "典故: ${data.activeAnnotationSnippet}"
             !data.activeLyricSnippet.isNullOrBlank() -> data.activeLyricSnippet
             data.albumTitle.isNotBlank() -> data.albumTitle
             else -> null
