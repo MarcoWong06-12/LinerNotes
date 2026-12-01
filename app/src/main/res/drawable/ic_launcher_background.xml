@@ -6,33 +6,16 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Deep midnight-cobalt diagonal base gradient -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="8"
-                android:startY="6"
-                android:endX="102"
-                android:endY="104">
-                <item android:offset="0.0" android:color="#FF0A0F1F" />
-                <item android:offset="0.52" android:color="#FF142347" />
-                <item android:offset="1.0" android:color="#FF1D3A70" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Subtle top-left cool sky / indigo ambient glow -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="30"
-                android:centerY="28"
-                android:gradientRadius="68">
-                <item android:offset="0.0" android:color="#3838BDF8" />
-                <item android:offset="0.45" android:color="#24818CF8" />
-                <item android:offset="1.0" android:color="#000A0F1F" />
+                android:startX="54"
+                android:startY="0"
+                android:endX="54"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#FF0D111C" />
+                <item android:offset="1.0" android:color="#FF141C2E" />
             </gradient>
         </aapt:attr>
     </path>
