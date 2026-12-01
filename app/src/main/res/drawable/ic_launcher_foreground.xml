@@ -1,13 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Optical CD Disc (center 61,54; r=23 -> spans x:[38..84], y:[31..77] inside [21,87] safe zone) -->
     <path
-        android:fillColor="#D4A373"
-        android:pathData="M54,54m-30,0a30,30 0 1,0 60,0a30,30 0 1,0 -60,0"/>
+        android:fillType="evenOdd"
+        android:pathData="M61,31 A23,23 0 1,0 61,77 A23,23 0 1,0 61,31 Z M61,47.5 A6.5,6.5 0 1,0 61,60.5 A6.5,6.5 0 1,0 61,47.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="42"
+                android:startY="34"
+                android:endX="80"
+                android:endY="74">
+                <item android:offset="0.0" android:color="#FFF8FAFC" />
+                <item android:offset="0.48" android:color="#FFCBD5E1" />
+                <item android:offset="1.0" android:color="#FF94A3B8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Holographic prism specular arcs on emerging CD crescent -->
+    <path android:pathData="M62,31.2 A23,23 0 0,1 83.4,49.2 L67.4,52.8 A6.6,6.6 0 0,0 61.5,47.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="62"
+                android:startY="31"
+                android:endX="82"
+                android:endY="50">
+                <item android:offset="0.0" android:color="#6638BDF8" />
+                <item android:offset="0.6" android:color="#55818CF8" />
+                <item android:offset="1.0" android:color="#00C084FC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M83.3,59.5 A23,23 0 0,1 64.2,76.8 L62.0,60.4 A6.6,6.6 0 0,0 67.3,55.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="64"
+                android:startY="76"
+                android:endX="83"
+                android:endY="60">
+                <item android:offset="0.0" android:color="#55C084FC" />
+                <item android:offset="0.55" android:color="#4D818CF8" />
+                <item android:offset="1.0" android:color="#0038BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner polycarbonate clamping ring & crisp spindle rim -->
     <path
-        android:fillColor="#1B1B1E"
-        android:pathData="M54,54m-10,0a10,10 0 1,0 20,0a10,10 0 1,0 -20,0"/>
+        android:fillColor="#00000000"
+        android:pathData="M61,44.2 A9.8,9.8 0 1,0 61,63.8 A9.8,9.8 0 1,0 61,44.2 Z"
+        android:strokeWidth="0.9"
+        android:strokeColor="#66FFFFFF" />
+    <path
+        android:fillColor="#FF0F172A"
+        android:pathData="M61,47.5 A6.5,6.5 0 1,0 61,60.5 A6.5,6.5 0 1,0 61,47.5 Z"
+        android:strokeWidth="0.8"
+        android:strokeColor="#8094A3B8" />
+
+    <!-- Soft drop shadow beneath booklet sleeve (stays inside [21,87]) -->
+    <path
+        android:fillColor="#33040814"
+        android:pathData="M31.5,33 H58.5 A5,5 0 0,1 63.5,38 V74 A5,5 0 0,1 58.5,79 H31.5 A5,5 0 0,1 26.5,74 V38 A5,5 0 0,1 31.5,33 Z" />
+
+    <!-- Frosted Liner-Notes Booklet Sleeve (x:25..62, y:31..77, rx=5) -->
+    <path android:pathData="M30,31 H57 A5,5 0 0,1 62,36 V72 A5,5 0 0,1 57,77 H30 A5,5 0 0,1 25,72 V36 A5,5 0 0,1 30,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="25"
+                android:startY="31"
+                android:endX="62"
+                android:endY="77">
+                <item android:offset="0.0" android:color="#EB1E3368" />
+                <item android:offset="0.55" android:color="#F214244B" />
+                <item android:offset="1.0" android:color="#F50D1732" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Frosted specular glass sheen across upper-left of booklet sleeve -->
+    <path android:pathData="M30,31 H57 A5,5 0 0,1 62,36 V54 L25,62 V36 A5,5 0 0,1 30,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="25"
+                android:startY="31"
+                android:endX="54"
+                android:endY="58">
+                <item android:offset="0.0" android:color="#30FFFFFF" />
+                <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Specular top-left glass rim highlight around booklet sleeve -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M30,31.5 H57 A4.5,4.5 0 0,1 61.5,36 V72 A4.5,4.5 0 0,1 57,76.5 H30 A4.5,4.5 0 0,1 25.5,72 V36 A4.5,4.5 0 0,1 30,31.5 Z"
+        android:strokeWidth="1.0">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="25"
+                android:startY="31"
+                android:endX="62"
+                android:endY="77">
+                <item android:offset="0.0" android:color="#66FFFFFF" />
+                <item android:offset="0.55" android:color="#33A5B4FC" />
+                <item android:offset="1.0" android:color="#2664A8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Minimalist editorial accent mark + 3 crisp horizontal lyric lines -->
+    <path
+        android:fillColor="#FF64A8FF"
+        android:pathData="M32.25,38.5 H39.75 A1.25,1.25 0 0,1 41,39.75 A1.25,1.25 0 0,1 39.75,41 H32.25 A1.25,1.25 0 0,1 31,39.75 A1.25,1.25 0 0,1 32.25,38.5 Z" />
+    <path
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M32.5,46.5 H52.5 A1.5,1.5 0 0,1 54,48 A1.5,1.5 0 0,1 52.5,49.5 H32.5 A1.5,1.5 0 0,1 31,48 A1.5,1.5 0 0,1 32.5,46.5 Z" />
+    <path
+        android:fillColor="#FFE2E8F0"
+        android:pathData="M32.5,54.5 H46.5 A1.5,1.5 0 0,1 48,56 A1.5,1.5 0 0,1 46.5,57.5 H32.5 A1.5,1.5 0 0,1 31,56 A1.5,1.5 0 0,1 32.5,54.5 Z" />
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M32.5,62.5 H49.5 A1.5,1.5 0 0,1 51,64 A1.5,1.5 0 0,1 49.5,65.5 H32.5 A1.5,1.5 0 0,1 31,64 A1.5,1.5 0 0,1 32.5,62.5 Z" />
 </vector>

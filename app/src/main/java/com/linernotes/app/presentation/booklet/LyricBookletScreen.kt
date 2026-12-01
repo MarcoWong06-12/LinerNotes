@@ -129,6 +129,8 @@ import com.linernotes.app.presentation.common.glassBorderBrush
 import com.linernotes.app.presentation.common.glassPillColor
 import com.linernotes.app.presentation.common.glassScrimColor
 import com.linernotes.app.presentation.common.glassSurfaceColor
+import com.linernotes.app.presentation.theme.EditorialAccentDark
+import com.linernotes.app.presentation.theme.EditorialAccentLight
 import com.linernotes.app.presentation.theme.PaperWhite
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -269,7 +271,7 @@ fun LyricBookletScreen(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val primaryHeaderColor = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF15171E)
     val secondaryHeaderColor = if (isDark) Color.White.copy(alpha = 0.66f) else Color(0xFF525866)
-    val geniusAccent = if (isDark) Color(0xFFFFD54F) else Color(0xFFB45309)
+    val geniusAccent = if (isDark) EditorialAccentDark else EditorialAccentLight
 
     val isAnySheetOpen = state.isSettingsOpen ||
         state.isAnnotationSheetOpen ||

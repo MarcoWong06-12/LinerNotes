@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Flat monochrome booklet sleeve (x:24..58, y:31..77) with lyric bar cutouts -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M29,31 H53 A5,5 0 0,1 58,36 V72 A5,5 0 0,1 53,77 H29 A5,5 0 0,1 24,72 V36 A5,5 0 0,1 29,31 Z M31.25,38.5 H38.75 A1.25,1.25 0 0,1 40,39.75 A1.25,1.25 0 0,1 38.75,41 H31.25 A1.25,1.25 0 0,1 30,39.75 A1.25,1.25 0 0,1 31.25,38.5 Z M31.5,46.5 H50.5 A1.5,1.5 0 0,1 52,48 A1.5,1.5 0 0,1 50.5,49.5 H31.5 A1.5,1.5 0 0,1 30,48 A1.5,1.5 0 0,1 31.5,46.5 Z M31.5,54.5 H44.5 A1.5,1.5 0 0,1 46,56 A1.5,1.5 0 0,1 44.5,57.5 H31.5 A1.5,1.5 0 0,1 30,56 A1.5,1.5 0 0,1 31.5,54.5 Z M31.5,62.5 H47.5 A1.5,1.5 0 0,1 49,64 A1.5,1.5 0 0,1 47.5,65.5 H31.5 A1.5,1.5 0 0,1 30,64 A1.5,1.5 0 0,1 31.5,62.5 Z" />
+
+    <!-- Emerging optical CD crescent on right (x:61..84, y:31..77) with spindle cutout -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M61,31 A23,23 0 1,1 61,77 V60 A6,6 0 1,0 61,48 Z" />
+</vector>

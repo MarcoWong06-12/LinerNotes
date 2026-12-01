@@ -18,12 +18,12 @@ private val DarkColorScheme = darkColorScheme(
     background = VaultBlack,
     surface = VaultSurface,
     surfaceVariant = VaultSurfaceVariant,
-    onPrimary = VaultBlack,
-    onSecondary = VaultBlack,
+    onPrimary = OnPrimaryDark,
+    onSecondary = OnPrimaryDark,
     onBackground = OnSurfaceWhite,
     onSurface = OnSurfaceWhite,
     onSurfaceVariant = OnSurfaceMuted,
-    outline = Color(0xFF383840)
+    outline = Color(0xFF2B3348)
 )
 
 private val AmoledDarkColorScheme = darkColorScheme(
@@ -31,13 +31,13 @@ private val AmoledDarkColorScheme = darkColorScheme(
     secondary = SecondaryAccent,
     background = Color.Black,
     surface = Color.Black,
-    surfaceVariant = Color(0xFF121214),
-    onPrimary = Color.Black,
-    onSecondary = Color.Black,
+    surfaceVariant = Color(0xFF10131C),
+    onPrimary = OnPrimaryDark,
+    onSecondary = OnPrimaryDark,
     onBackground = OnSurfaceWhite,
     onSurface = OnSurfaceWhite,
     onSurfaceVariant = OnSurfaceMuted,
-    outline = Color(0xFF28282D)
+    outline = Color(0xFF222838)
 )
 
 private val LightColorScheme = lightColorScheme(

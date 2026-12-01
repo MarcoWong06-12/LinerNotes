@@ -66,6 +66,8 @@ import com.linernotes.app.domain.model.BilingualLyricLine
 import com.linernotes.app.domain.model.LyricDisplayMode
 import com.linernotes.app.domain.model.LyricWord
 import com.linernotes.app.presentation.common.*
+import com.linernotes.app.presentation.theme.EditorialAccentDark
+import com.linernotes.app.presentation.theme.EditorialAccentLight
 import java.util.Arrays
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -729,7 +731,7 @@ fun NowPlayingLyricsContent(
                     Icon(
                         imageVector = if (isScrolledAbove) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
                         contentDescription = strings.returnToPlayingPosition,
-                        tint = if (isDark) Color(0xFFFFD54F) else MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
@@ -1430,19 +1432,20 @@ fun LyricAnnotationBadge(
     onClick: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val badgeAccent = if (isDark) EditorialAccentDark else EditorialAccentLight
 
     val targetBg = if (isActive) {
-        if (isDark) Color(0xFFFFD54F).copy(alpha = 0.14f) else Color(0xFFD97706).copy(alpha = 0.10f)
+        badgeAccent.copy(alpha = if (isDark) 0.16f else 0.10f)
     } else {
         if (isDark) Color.White.copy(alpha = 0.11f) else Color(0xFF1C1C1E).copy(alpha = 0.06f)
     }
     val targetBorder = if (isActive) {
-        if (isDark) Color(0xFFFFD54F).copy(alpha = 0.38f) else Color(0xFFB45309).copy(alpha = 0.26f)
+        badgeAccent.copy(alpha = if (isDark) 0.36f else 0.24f)
     } else {
         if (isDark) Color.White.copy(alpha = 0.20f) else Color(0xFF1C1C1E).copy(alpha = 0.14f)
     }
     val targetTint = if (isActive) {
-        if (isDark) Color(0xFFFFD54F) else Color(0xFFB45309)
+        badgeAccent
     } else {
         if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF1C1C1E).copy(alpha = 0.72f)
     }

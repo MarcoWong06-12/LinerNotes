@@ -525,7 +525,7 @@ fun AlbumLyricsVersionSheet(
                     }
                     val statusColor = when {
                         hasOriginal && hasTranslation -> if (isDark) Color(0xFF81C784) else Color(0xFF1B5E20)
-                        hasOriginal -> if (isDark) Color(0xFFFFD54F) else Color(0xFFB45309)
+                        hasOriginal -> MaterialTheme.colorScheme.secondary
                         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                     }
 

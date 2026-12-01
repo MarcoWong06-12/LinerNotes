@@ -368,7 +368,7 @@ fun FloatingLyricColorPickerDialog(
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace
                                     ),
-                                    cursorBrush = SolidColor(if (isDark) Color(0xFFFFD54F) else Color(0xFFD97706)),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     keyboardOptions = KeyboardOptions(
                                         capitalization = KeyboardCapitalization.Characters,
                                         keyboardType = KeyboardType.Ascii,
@@ -385,7 +385,7 @@ fun FloatingLyricColorPickerDialog(
                                 Text(
                                     text = strings.floatingCustomColorInvalidHex,
                                     fontSize = 10.5.sp,
-                                    color = if (isDark) Color(0xFFFFB74D) else Color(0xFFD97706)
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -589,8 +589,8 @@ fun FloatingLyricColorPickerDialog(
                             },
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isDark) Color(0xFFFFD54F) else Color(0xFFD97706),
-                                contentColor = Color.Black
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                         ) {

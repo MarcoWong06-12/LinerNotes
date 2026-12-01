@@ -31,6 +31,8 @@ import coil.compose.AsyncImage
 import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.data.local.entity.SongStoryEntity
 import com.linernotes.app.presentation.common.*
+import com.linernotes.app.presentation.theme.EditorialAccentDark
+import com.linernotes.app.presentation.theme.EditorialAccentLight
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,6 +60,7 @@ fun NowPlayingSongStorySheet(
     // Liquid Glass 配色体系
     val cardBg = glassSurfaceColor(isDark, isAmoledMode)
     val cardBorderBrush = glassBorderBrush(isDark, isAmoledMode)
+    val accent = if (isDark) EditorialAccentDark else EditorialAccentLight
     val sheetContent = if (isDark) Color.White else Color(0xFF1C1C1E)
     val textSecondary = if (isDark) Color.White.copy(alpha = 0.58f) else Color.Black.copy(alpha = 0.52f)
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
@@ -103,11 +106,11 @@ fun NowPlayingSongStorySheet(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Surface(
-                        color = if (isDark) Color(0xFFFFC107).copy(alpha = 0.14f) else Color(0xFFF59E0B).copy(alpha = 0.10f),
+                        color = accent.copy(alpha = if (isDark) 0.14f else 0.08f),
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(
                             0.5.dp,
-                            if (isDark) Color(0xFFFFC107).copy(alpha = 0.36f) else Color(0xFFD97706).copy(alpha = 0.28f)
+                            accent.copy(alpha = if (isDark) 0.28f else 0.22f)
                         )
                     ) {
                         Row(
@@ -118,12 +121,12 @@ fun NowPlayingSongStorySheet(
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
-                                tint = if (isDark) Color(0xFFFFCA28) else Color(0xFFB45309),
+                                tint = accent,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = strings.songStoryTitle,
-                                color = if (isDark) Color(0xFFFFD54F) else Color(0xFFB45309),
+                                color = accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.7.sp,

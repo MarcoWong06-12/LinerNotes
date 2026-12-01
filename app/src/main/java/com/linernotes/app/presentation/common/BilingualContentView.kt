@@ -23,6 +23,8 @@ import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.core.lyric.AiAnnotationCurator
 import com.linernotes.app.core.lyric.BilingualSentenceAligner
 import com.linernotes.app.core.util.ChineseConverter
+import com.linernotes.app.presentation.theme.EditorialAccentDark
+import com.linernotes.app.presentation.theme.EditorialAccentLight
 
 enum class BilingualDisplayTab {
     PARALLEL,
@@ -151,11 +153,12 @@ fun BilingualContentView(
         }
 
         // 正在自动翻译中的轻量状态提示
+        val storyAccent = if (isEffectiveDark) EditorialAccentDark else EditorialAccentLight
         AnimatedVisibility(visible = isTranslating) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (isEffectiveDark) Color(0xFFFFD54F).copy(alpha = 0.12f) else Color(0xFFFFF8E1),
-                border = BorderStroke(0.5.dp, if (isEffectiveDark) Color(0xFFFFD54F).copy(alpha = 0.25f) else Color(0xFFFFB300).copy(alpha = 0.35f)),
+                color = storyAccent.copy(alpha = if (isEffectiveDark) 0.14f else 0.08f),
+                border = BorderStroke(0.5.dp, storyAccent.copy(alpha = if (isEffectiveDark) 0.28f else 0.22f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 2.dp)
@@ -168,13 +171,13 @@ fun BilingualContentView(
                     CircularProgressIndicator(
                         modifier = Modifier.size(12.dp),
                         strokeWidth = 1.6.dp,
-                        color = if (isEffectiveDark) Color(0xFFFFD54F) else Color(0xFFD97706)
+                        color = storyAccent
                     )
                     Text(
                         text = strings.bilingualTranslatingNotice,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
-                        color = if (isEffectiveDark) Color(0xFFFFD54F) else Color(0xFFD97706),
+                        color = storyAccent,
                         fontWeight = FontWeight.Medium,
                         fontFamily = FontFamily.SansSerif
                     )

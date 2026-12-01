@@ -62,10 +62,12 @@ import com.linernotes.app.core.playback.TrackPlaybackState
 import com.linernotes.app.core.preference.AiPreferences
 import com.linernotes.app.core.preference.FloatingLyricsPreferences
 import com.linernotes.app.presentation.common.*
+import com.linernotes.app.presentation.floating.FloatingLyricColorPickerDialog
+import com.linernotes.app.presentation.theme.EditorialAccentDark
+import com.linernotes.app.presentation.theme.EditorialAccentLight
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.linernotes.app.presentation.floating.FloatingLyricColorPickerDialog
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -724,7 +726,7 @@ fun LinerNotesSettingsSheet(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = strings.floatingPermissionDesc,
-                                color = if (isDark) Color(0xFFFFB74D) else Color(0xFFD97706),
+                                color = MaterialTheme.colorScheme.primary,
                                 fontSize = 11.5.sp,
                                 lineHeight = 15.sp,
                                 fontFamily = FontFamily.SansSerif
@@ -1012,7 +1014,7 @@ fun LinerNotesSettingsSheet(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = FontFamily.SansSerif,
-                                color = if (isDark) Color(0xFFFFD54F) else Color(0xFFD97706)
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -1141,9 +1143,9 @@ fun LinerNotesSettingsSheet(
             // 6. Genius 歌曲创作背景与典故 (Genius Insights)
             if (isTrackContext) {
                 if (hasSongStory) {
-                    val storyCardBg = if (isDark) Color(0xFF221E14) else Color(0xFFFFFBF0)
-                    val storyBorder = if (isDark) Color(0xFFFFD54F).copy(alpha = 0.25f) else Color(0xFFFFB300).copy(alpha = 0.35f)
-                    val storyColor = if (isDark) Color(0xFFFFE082) else Color(0xFFD97706)
+                    val storyColor = if (isDark) EditorialAccentDark else EditorialAccentLight
+                    val storyBorder = storyColor.copy(alpha = if (isDark) 0.28f else 0.22f)
+                    val storyCardBg = storyColor.copy(alpha = if (isDark) 0.14f else 0.08f)
 
                     Surface(
                         color = storyCardBg,

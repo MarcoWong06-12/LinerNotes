@@ -46,6 +46,8 @@ import coil.request.ImageRequest
 import com.linernotes.app.core.i18n.LocalStrings
 import com.linernotes.app.data.remote.DiscogsReleaseDetail
 import com.linernotes.app.presentation.common.*
+import com.linernotes.app.presentation.theme.EditorialAccentDark
+import com.linernotes.app.presentation.theme.EditorialAccentLight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -309,11 +311,10 @@ fun DiscogsReleaseDetailSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (detail.rating != null) {
-                                    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                                     Text(
                                         text = "★ ${String.format(java.util.Locale.US, "%.1f", detail.rating)}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isDark) Color(0xFFFFD54F) else Color(0xFFB45309)
+                                        color = if (isDark) EditorialAccentDark else EditorialAccentLight
                                     )
                                 }
                                 if (detail.haveCount != null) {
